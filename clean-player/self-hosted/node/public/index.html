@@ -232,6 +232,12 @@ footer b{color:#6b7691;font-weight:700}
   let activeDay='today';
   let matchesRequest=0;
 
+  function effectiveMatchStatus(match){
+    const kickoff=Date.parse(match && match.startsAt || '');
+    // Future fixtures must never inherit stale live/finished labels from the source.
+    if(Number.isFinite(kickoff) && kickoff>Date.now()) return 'scheduled';
+    return match && ['live','finished'].includes(match.status) ? match.status : 'scheduled';
+  }
   function statusLabel(status){
     if(status==='live') return 'مباشرة';
     if(status==='finished') return 'منتهية';
@@ -265,8 +271,9 @@ footer b{color:#6b7691;font-weight:700}
       const away=makeTeam(match.away,match.awayLogo);
       const center=document.createElement('span');center.className='match-center';
       const time=document.createElement('span');time.className='match-time';time.textContent=timeLabel(match.startsAt);
-      const state=document.createElement('span');state.className='match-state '+(match.status||'');
-      state.textContent=statusLabel(match.status);
+      const displayStatus=effectiveMatchStatus(match);
+      const state=document.createElement('span');state.className='match-state '+displayStatus;
+      state.textContent=statusLabel(displayStatus);
       center.append(time,state);
       const hint=document.createElement('span');hint.className='match-hint';hint.textContent='اضغط لفتح المباراة';
       card.append(home,center,away,hint);
