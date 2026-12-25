@@ -169,41 +169,41 @@ function decodeHtml(value) {
     .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)));
 }
 function attr(tag, name) {
-  const re = new RegExp('\\\\b' + name + '\\\\s*=\\\\s*(?:"([^"]*)"|\\'([^\\']*)\\'|([^\\\\s>]+))', 'i');
+  const re = new RegExp('\\b' + name + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\'|([^\\s>]+))', 'i');
   const m = re.exec(tag);
   return decodeHtml(m ? (m[1] ?? m[2] ?? m[3] ?? '') : '');
 }
 function textOnly(html) {
-  return decodeHtml(String(html || '').replace(/<script\\b[\\s\\S]*?<\\/script>/gi, ' ')
-    .replace(/<style\\b[\\s\\S]*?<\\/style>/gi, ' ')
-    .replace(/<[^>]*>/g, ' ').replace(/\\s+/g, ' ').trim());
+  return decodeHtml(String(html || '').replace(/<script\b[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style\b[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim());
 }
 function elementInner(html, className) {
-  const re = new RegExp('<([a-z][\\\\w:-]*)\\\\b(?=[^>]*\\\\bclass\\\\s*=\\\\s*(?:"[^"]*\\\\b' + className + '\\\\b[^"]*"|\\\\\\'[^\\\\\\']*\\\\b' + className + '\\\\b[^\\\\\\']*\\\\\\'))[^>]*>', 'i');
+  const re = new RegExp('<([a-z][\\w:-]*)\\b(?=[^>]*\\bclass\\s*=\\s*(?:"[^"]*\\b' + className + '\\b[^"]*"|\\\'[^\\\']*\\b' + className + '\\b[^\\\']*\\\'))[^>]*>', 'i');
   const m = re.exec(html);
   if (!m) return '';
   const tagName = m[1];
-  const tokenRe = new RegExp('<\\\\/?' + tagName + '\\\\b[^>]*>', 'gi');
+  const tokenRe = new RegExp('<\\/?' + tagName + '\\b[^>]*>', 'gi');
   tokenRe.lastIndex = m.index + m[0].length;
   let depth = 1, token;
   while ((token = tokenRe.exec(html))) {
-    if (/^<\\//.test(token[0])) depth--;
-    else if (!/\\/\\s*>$/.test(token[0])) depth++;
+    if (/^<\//.test(token[0])) depth--;
+    else if (!/\/\s*>$/.test(token[0])) depth++;
     if (depth === 0) return html.slice(m.index + m[0].length, token.index);
   }
   return '';
 }
 function divCards(html) {
   const out = [];
-  const openRe = /<div\\b[^>]*\\bclass\\s*=\\s*(?:"[^"]*\\bAY_Match\\b[^"]*"|'[^']*\\bAY_Match\\b[^']*')[^>]*>/gi;
+  const openRe = /<div\b[^>]*\bclass\s*=\s*(?:"[^"]*\bAY_Match\b[^"]*"|'[^']*\bAY_Match\b[^']*')[^>]*>/gi;
   let m;
   while ((m = openRe.exec(html))) {
-    const tokenRe = /<\\/?div\\b[^>]*>/gi;
+    const tokenRe = /<\/?div\b[^>]*>/gi;
     tokenRe.lastIndex = m.index + m[0].length;
     let depth = 1, token, end = -1;
     while ((token = tokenRe.exec(html))) {
-      if (/^<\\//.test(token[0])) depth--;
-      else if (!/\\/\\s*>$/.test(token[0])) depth++;
+      if (/^<\//.test(token[0])) depth--;
+      else if (!/\/\s*>$/.test(token[0])) depth++;
       if (depth === 0) { end = tokenRe.lastIndex; break; }
     }
     if (end < 0) continue;
@@ -221,7 +221,7 @@ function teamFromCard(card, side, base) {
   if (!wrapper) return { name: null, logo: null };
   const nameHtml = elementInner(wrapper, 'TM_Name');
   const name = textOnly(nameHtml);
-  const logoTag = /<img\\b[^>]*>/i.exec(elementInner(wrapper, 'TM_Logo'));
+  const logoTag = /<img\b[^>]*>/i.exec(elementInner(wrapper, 'TM_Logo'));
   let logo = null;
   if (logoTag) {
     const tag = logoTag[0];
@@ -230,7 +230,7 @@ function teamFromCard(card, side, base) {
     if (srcset) {
       let width = -1;
       for (const item of srcset.split(',')) {
-        const [url, descriptor] = item.trim().split(/\\s+/);
+        const [url, descriptor] = item.trim().split(/\s+/);
         const n = parseInt(descriptor, 10) || 0;
         if (url && n >= width) { width = n; best = url; }
       }
@@ -250,13 +250,13 @@ function sourceMatchUrl(value, base) {
     const u = new URL(value, base);
     if (u.protocol !== 'https:' || !isSirTvHost(u.hostname)) return null;
     const query = u.searchParams;
-    const pathMatch = /\\/(?:matches?|game|fixture)(?:\\/|$)/i.test(u.pathname);
-    const idMatch = [...query.keys()].some(k => ['m','match','fixture'].includes(k.toLowerCase()) && /^\\d+$/.test(query.get(k) || ''));
+    const pathMatch = /\/(?:matches?|game|fixture)(?:\/|$)/i.test(u.pathname);
+    const idMatch = [...query.keys()].some(k => ['m','match','fixture'].includes(k.toLowerCase()) && /^\d+$/.test(query.get(k) || ''));
     return pathMatch || idMatch ? u.href : null;
   } catch { return null; }
 }
 function matchLink(card, base) {
-  const links = card.match(/<a\\b[^>]*\\bhref\\s*=\\s*(?:"[^"]*"|'[^']*'|[^\\s>]+)[^>]*>/gi) || [];
+  const links = card.match(/<a\b[^>]*\bhref\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)[^>]*>/gi) || [];
   for (const tag of links) {
     const href = attr(tag, 'href');
     const valid = sourceMatchUrl(href, base);
@@ -273,15 +273,15 @@ function parseStart(value) {
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 function parseMatchCard(card, base) {
-  const idTag = /^<div\\b[^>]*>/i.exec(card);
+  const idTag = /^<div\b[^>]*>/i.exec(card);
   const id = idTag ? attr(idTag[0], 'id') : '';
-  if (!/^m-\\d+$/i.test(id)) return null;
+  if (!/^m-\d+$/i.test(id)) return null;
   const home = teamFromCard(card, 'TM1', base);
   const away = teamFromCard(card, 'TM2', base);
   const startsAt = parseStart(idTag ? attr(idTag[0], 'data-start') : '');
   const classes = ' ' + (idTag ? attr(idTag[0], 'class') : '') + ' ';
-  const status = /\\b(finished|ended|ft)\\b/i.test(classes) ? 'finished'
-    : /\\b(live|playing|started)\\b/i.test(classes) ? 'live' : 'scheduled';
+  const status = /\b(finished|ended|ft)\b/i.test(classes) ? 'finished'
+    : /\b(live|playing|started)\b/i.test(classes) ? 'live' : 'scheduled';
   const href = matchLink(card, base);
   if (!home.name || !away.name || !startsAt) return null;
   return {
@@ -319,16 +319,16 @@ async function getMatches(day) {
   throw lastError || new Error('SirTV source unavailable');
 }
 function playerUrlFromHtml(html, base) {
-  const normalized = String(html || '').replace(/\\\\\\//g, '/').replace(/&amp;/gi, '&').replace(/\\\\u0026/g, '&');
+  const normalized = String(html || '').replace(/\\\//g, '/').replace(/&amp;/gi, '&').replace(/\\u0026/g, '&');
   const values = [];
-  const re = /(?:https?:)?\\/\\/[^"'\\s<>\\\\]+playerv5\\.php[^"'\\s<>\\\\]*|(?:src|data-src|href)\\s*=\\s*["']([^"']*playerv5\\.php[^"']*)["']/gi;
+  const re = /(?:https?:)?\/\/[^"'\s<>\\]+playerv5\.php[^"'\s<>\\]*|(?:src|data-src|href)\s*=\s*["']([^"']*playerv5\.php[^"']*)["']/gi;
   let m;
   while ((m = re.exec(normalized))) values.push(m[1] || m[0]);
   for (const value of values) {
     try {
-      const u = new URL(value.replace(/\\\\\\//g, '/'), base);
-      if (!isSirTvHost(u.hostname) || !/^\\/playerv5\\.php$/i.test(u.pathname)) continue;
-      if (!/^\\d+$/.test(u.searchParams.get('match') || '') || !u.searchParams.get('key')) continue;
+      const u = new URL(value.replace(/\\\//g, '/'), base);
+      if (!isSirTvHost(u.hostname) || !/^\/playerv5\.php$/i.test(u.pathname)) continue;
+      if (!/^\d+$/.test(u.searchParams.get('match') || '') || !u.searchParams.get('key')) continue;
       return u.href;
     } catch {}
   }
@@ -336,12 +336,12 @@ function playerUrlFromHtml(html, base) {
 }
 function hardUrlsFromHtml(html, base) {
   const values = [];
-  const re = /(?:https?:)?\\/\\/[^"'\\s<>\\\\]+\\/hard\\/[a-z0-9_-]+\\.html(?:\\?[^"'\\s<>\\\\]*)?|(?:src|data-src|href)\\s*=\\s*["']([^"']*\\/hard\\/[a-z0-9_-]+\\.html[^"']*)["']/gi;
+  const re = /(?:https?:)?\/\/[^"'\s<>\\]+\/hard\/[a-z0-9_-]+\.html(?:\?[^"'\s<>\\]*)?|(?:src|data-src|href)\s*=\s*["']([^"']*\/hard\/[a-z0-9_-]+\.html[^"']*)["']/gi;
   let m;
-  while ((m = re.exec(String(html || '').replace(/\\\\\\//g, '/')))) {
+  while ((m = re.exec(String(html || '').replace(/\\\//g, '/')))) {
     try {
-      const u = new URL((m[1] || m[0]).replace(/\\\\\\//g, '/'), base);
-      if (isSirTvHost(u.hostname) && /^\\/hard\\/[a-z0-9_-]+\\.html$/i.test(u.pathname)) values.push(u.href);
+      const u = new URL((m[1] || m[0]).replace(/\\\//g, '/'), base);
+      if (isSirTvHost(u.hostname) && /^\/hard\/[a-z0-9_-]+\.html$/i.test(u.pathname)) values.push(u.href);
     } catch {}
   }
   return [...new Set(values)];
