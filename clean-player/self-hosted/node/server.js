@@ -334,14 +334,17 @@ function playerUrlFromHtml(html, base) {
   }
   return null;
 }
-function isAllowedHardHost(host) {\n  return isSirTvHost(host) || host === 'livekooravip.com' || host.endsWith('.livekooravip.com');\n}\nfunction hardUrlsFromHtml(html, base) {
+function isAllowedHardHost(host) {
+  return isSirTvHost(host) || host === 'livekooravip.com' || host.endsWith('.livekooravip.com');
+}
+function hardUrlsFromHtml(html, base) {
   const values = [];
   const re = /(?:https?:)?\/\/[^"'\s<>\\]+\/hard\/[a-z0-9_-]+\.html(?:\?[^"'\s<>\\]*)?|(?:src|data-src|href)\s*=\s*["']([^"']*\/hard\/[a-z0-9_-]+\.html[^"']*)["']/gi;
   let m;
   while ((m = re.exec(String(html || '').replace(/\\\//g, '/')))) {
     try {
       const u = new URL((m[1] || m[0]).replace(/\\\//g, '/'), base);
-      if (isSirTvHost(u.hostname) && /^\/hard\/[a-z0-9_-]+\.html$/i.test(u.pathname)) values.push(u.href);
+      if (isAllowedHardHost(u.hostname) && /^\/hard\/[a-z0-9_-]+\.html$/i.test(u.pathname)) values.push(u.href);
     } catch {}
   }
   return [...new Set(values)];
