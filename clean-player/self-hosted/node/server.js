@@ -45,13 +45,14 @@ function validatePlayerUrl(raw) {
   try { parsed = new URL(raw); } catch { throw new Error('رابط SirTV غير صالح'); }
   const host = parsed.hostname.toLowerCase();
   const allowed = /(^|\.)(siiir\.online|sirtv\.info|sirtv\.top|tvsiir\.co|tvsiiir\.co|siiiir\.kora-live\.app)$/.test(host);
-  if (parsed.protocol !== 'https:' || !allowed || !/\/(?:playerv?\\w*|player\\w*)\.php$/i.test(parsed.pathname)) {
+  if (parsed.protocol !== 'https:' || !allowed || !/\/(?:playerv?\w*|player\w*)\.php$/i.test(parsed.pathname)) {
     throw new Error('الرابط غير مدعوم. استعمل رابط مشغّل SirTV مباشر.');
   }
   return parsed.toString();
 }
 
 async function resolveTarget(playerUrl) {
+  playerUrl = validatePlayerUrl(playerUrl);
   const c = pageCache.get(playerUrl);
   if (c && Date.now() - c.at < 15 * 60 * 1000) return c;
 
@@ -147,6 +148,225 @@ function send(res, code, body, type, extra) {
   res.end(body);
 }
 
+
+
+// ---------------------------------------------------------------------------
+// SirTV fixtures: scrape only the match cards; never expose competition data.
+const SIRTV_PAGES = {
+  today: ['https://tvsiiir.co/today-matches/', 'https://tvsiir.co/today-matches/'],
+  tomorrow: ['https://tvsiiir.co/tomorrow-matches/', 'https://tvsiir.co/tomorrow-matches/'],
+};
+const matchesCache = new Map();
+const streamCache = new Map();
+const MATCH_CACHE_MS = 90 * 1000;
+
+function decodeHtml(value) {
+  return String(value || '')
+    .replace(/&amp;/gi, '&').replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'").replace(/&nbsp;/gi, ' ')
+    .replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)));
+}
+function attr(tag, name) {
+  const re = new RegExp('\\\\b' + name + '\\\\s*=\\\\s*(?:"([^"]*)"|\\'([^\\']*)\\'|([^\\\\s>]+))', 'i');
+  const m = re.exec(tag);
+  return decodeHtml(m ? (m[1] ?? m[2] ?? m[3] ?? '') : '');
+}
+function textOnly(html) {
+  return decodeHtml(String(html || '').replace(/<script\\b[\\s\\S]*?<\\/script>/gi, ' ')
+    .replace(/<style\\b[\\s\\S]*?<\\/style>/gi, ' ')
+    .replace(/<[^>]*>/g, ' ').replace(/\\s+/g, ' ').trim());
+}
+function elementInner(html, className) {
+  const re = new RegExp('<([a-z][\\\\w:-]*)\\\\b(?=[^>]*\\\\bclass\\\\s*=\\\\s*(?:"[^"]*\\\\b' + className + '\\\\b[^"]*"|\\\\\\'[^\\\\\\']*\\\\b' + className + '\\\\b[^\\\\\\']*\\\\\\'))[^>]*>', 'i');
+  const m = re.exec(html);
+  if (!m) return '';
+  const tagName = m[1];
+  const tokenRe = new RegExp('<\\\\/?' + tagName + '\\\\b[^>]*>', 'gi');
+  tokenRe.lastIndex = m.index + m[0].length;
+  let depth = 1, token;
+  while ((token = tokenRe.exec(html))) {
+    if (/^<\\//.test(token[0])) depth--;
+    else if (!/\\/\\s*>$/.test(token[0])) depth++;
+    if (depth === 0) return html.slice(m.index + m[0].length, token.index);
+  }
+  return '';
+}
+function divCards(html) {
+  const out = [];
+  const openRe = /<div\\b[^>]*\\bclass\\s*=\\s*(?:"[^"]*\\bAY_Match\\b[^"]*"|'[^']*\\bAY_Match\\b[^']*')[^>]*>/gi;
+  let m;
+  while ((m = openRe.exec(html))) {
+    const tokenRe = /<\\/?div\\b[^>]*>/gi;
+    tokenRe.lastIndex = m.index + m[0].length;
+    let depth = 1, token, end = -1;
+    while ((token = tokenRe.exec(html))) {
+      if (/^<\\//.test(token[0])) depth--;
+      else if (!/\\/\\s*>$/.test(token[0])) depth++;
+      if (depth === 0) { end = tokenRe.lastIndex; break; }
+    }
+    if (end < 0) continue;
+    out.push(html.slice(m.index, end));
+    openRe.lastIndex = end;
+  }
+  return out;
+}
+function absoluteAsset(value, base) {
+  if (!value || /^data:/i.test(value)) return null;
+  try { return new URL(value, base).href; } catch { return null; }
+}
+function teamFromCard(card, side, base) {
+  const wrapper = elementInner(card, side);
+  if (!wrapper) return { name: null, logo: null };
+  const nameHtml = elementInner(wrapper, 'TM_Name');
+  const name = textOnly(nameHtml);
+  const logoTag = /<img\\b[^>]*>/i.exec(elementInner(wrapper, 'TM_Logo'));
+  let logo = null;
+  if (logoTag) {
+    const tag = logoTag[0];
+    const srcset = attr(tag, 'srcset');
+    let best = '';
+    if (srcset) {
+      let width = -1;
+      for (const item of srcset.split(',')) {
+        const [url, descriptor] = item.trim().split(/\\s+/);
+        const n = parseInt(descriptor, 10) || 0;
+        if (url && n >= width) { width = n; best = url; }
+      }
+    }
+    logo = absoluteAsset(best || attr(tag, 'data-src') || attr(tag, 'data-lazy-src') ||
+      attr(tag, 'data-original') || attr(tag, 'src'), base);
+  }
+  return { name: name || null, logo };
+}
+function isSirTvHost(host) {
+  host = String(host || '').toLowerCase();
+  return ['tvsiir.co','tvsiiir.co','siiiir.kora-live.app','sirtv.info','siiir.online','sirtv.top']
+    .some(root => host === root || host.endsWith('.' + root));
+}
+function sourceMatchUrl(value, base) {
+  try {
+    const u = new URL(value, base);
+    if (u.protocol !== 'https:' || !isSirTvHost(u.hostname)) return null;
+    const query = u.searchParams;
+    const pathMatch = /\\/(?:matches?|game|fixture)(?:\\/|$)/i.test(u.pathname);
+    const idMatch = [...query.keys()].some(k => ['m','match','fixture'].includes(k.toLowerCase()) && /^\\d+$/.test(query.get(k) || ''));
+    return pathMatch || idMatch ? u.href : null;
+  } catch { return null; }
+}
+function matchLink(card, base) {
+  const links = card.match(/<a\\b[^>]*\\bhref\\s*=\\s*(?:"[^"]*"|'[^']*'|[^\\s>]+)[^>]*>/gi) || [];
+  for (const tag of links) {
+    const href = attr(tag, 'href');
+    const valid = sourceMatchUrl(href, base);
+    if (valid) return valid;
+  }
+  return null;
+}
+function parseStart(value) {
+  if (!value) return null;
+  const numeric = Number(value);
+  const date = Number.isFinite(numeric) && numeric > 1000000000
+    ? new Date(numeric < 100000000000 ? numeric * 1000 : numeric)
+    : new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+function parseMatchCard(card, base) {
+  const idTag = /^<div\\b[^>]*>/i.exec(card);
+  const id = idTag ? attr(idTag[0], 'id') : '';
+  if (!/^m-\\d+$/i.test(id)) return null;
+  const home = teamFromCard(card, 'TM1', base);
+  const away = teamFromCard(card, 'TM2', base);
+  const startsAt = parseStart(idTag ? attr(idTag[0], 'data-start') : '');
+  const classes = ' ' + (idTag ? attr(idTag[0], 'class') : '') + ' ';
+  const status = /\\b(finished|ended|ft)\\b/i.test(classes) ? 'finished'
+    : /\\b(live|playing|started)\\b/i.test(classes) ? 'live' : 'scheduled';
+  const href = matchLink(card, base);
+  if (!home.name || !away.name || !startsAt) return null;
+  return {
+    id, home: home.name, away: away.name,
+    homeLogo: home.logo, awayLogo: away.logo,
+    startsAt, status, matchUrl: href, streamUrl: null
+  };
+}
+async function fetchText(url, timeout = 18000) {
+  const response = await fetch(url, {
+    redirect: 'follow',
+    signal: AbortSignal.timeout(timeout),
+    headers: { 'User-Agent': UA, 'Accept': 'text/html,application/xhtml+xml', 'Accept-Language': 'ar,en;q=0.9' }
+  });
+  if (!response.ok) throw new Error('HTTP ' + response.status + ' from ' + new URL(url).hostname);
+  return response.text();
+}
+async function getMatches(day) {
+  if (!SIRTV_PAGES[day]) throw new Error('day must be today or tomorrow');
+  const cached = matchesCache.get(day);
+  if (cached && Date.now() - cached.at < MATCH_CACHE_MS) return cached;
+  let lastError;
+  for (const pageUrl of SIRTV_PAGES[day]) {
+    try {
+      const html = await fetchText(pageUrl);
+      const cards = divCards(html).map(card => parseMatchCard(card, pageUrl)).filter(Boolean);
+      if (!cards.length) throw new Error('SirTV returned no readable match cards');
+      cards.sort((a,b) => new Date(a.startsAt) - new Date(b.startsAt));
+      const result = { at: Date.now(), day, matches: cards };
+      matchesCache.set(day, result);
+      return result;
+    } catch (e) { lastError = e; }
+  }
+  if (cached) return cached;
+  throw lastError || new Error('SirTV source unavailable');
+}
+function playerUrlFromHtml(html, base) {
+  const normalized = String(html || '').replace(/\\\\\\//g, '/').replace(/&amp;/gi, '&').replace(/\\\\u0026/g, '&');
+  const values = [];
+  const re = /(?:https?:)?\\/\\/[^"'\\s<>\\\\]+playerv5\\.php[^"'\\s<>\\\\]*|(?:src|data-src|href)\\s*=\\s*["']([^"']*playerv5\\.php[^"']*)["']/gi;
+  let m;
+  while ((m = re.exec(normalized))) values.push(m[1] || m[0]);
+  for (const value of values) {
+    try {
+      const u = new URL(value.replace(/\\\\\\//g, '/'), base);
+      if (!isSirTvHost(u.hostname) || !/^\\/playerv5\\.php$/i.test(u.pathname)) continue;
+      if (!/^\\d+$/.test(u.searchParams.get('match') || '') || !u.searchParams.get('key')) continue;
+      return u.href;
+    } catch {}
+  }
+  return null;
+}
+function hardUrlsFromHtml(html, base) {
+  const values = [];
+  const re = /(?:https?:)?\\/\\/[^"'\\s<>\\\\]+\\/hard\\/[a-z0-9_-]+\\.html(?:\\?[^"'\\s<>\\\\]*)?|(?:src|data-src|href)\\s*=\\s*["']([^"']*\\/hard\\/[a-z0-9_-]+\\.html[^"']*)["']/gi;
+  let m;
+  while ((m = re.exec(String(html || '').replace(/\\\\\\//g, '/')))) {
+    try {
+      const u = new URL((m[1] || m[0]).replace(/\\\\\\//g, '/'), base);
+      if (isSirTvHost(u.hostname) && /^\\/hard\\/[a-z0-9_-]+\\.html$/i.test(u.pathname)) values.push(u.href);
+    } catch {}
+  }
+  return [...new Set(values)];
+}
+async function discoverStream(matchUrl) {
+  const valid = sourceMatchUrl(matchUrl, 'https://tvsiiir.co/');
+  if (!valid) throw new Error('Invalid SirTV match page URL');
+  const cached = streamCache.get(valid);
+  if (cached && Date.now() - cached.at < 120000) return cached;
+  const pageHtml = await fetchText(valid, 20000);
+  let streamUrl = playerUrlFromHtml(pageHtml, valid);
+  if (!streamUrl) {
+    for (const hardUrl of hardUrlsFromHtml(pageHtml, valid).slice(0, 3)) {
+      try {
+        const hardHtml = await fetchText(hardUrl, 15000);
+        streamUrl = playerUrlFromHtml(hardHtml, hardUrl);
+        if (streamUrl) break;
+      } catch {}
+    }
+  }
+  const result = { at: Date.now(), streamUrl };
+  streamCache.set(valid, result);
+  return result;
+}
+
 const server = http.createServer(async (req, res) => {
   let u;
   try { u = new URL(req.url, 'http://localhost'); } catch { return send(res, 400, 'bad request'); }
@@ -157,6 +377,23 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, fs.readFileSync(f), MIME['.html']);
     }
     if (u.pathname === '/health') return send(res, 200, 'ok');
+
+    if (u.pathname === '/api/matches') {
+      const day = u.searchParams.get('day') || 'today';
+      const result = await getMatches(day);
+      return send(res, 200, JSON.stringify({
+        ok: true, day: result.day,
+        updatedAt: new Date(result.at).toISOString(),
+        matches: result.matches
+      }), 'application/json; charset=utf-8', { 'Cache-Control': 'public, max-age=30' });
+    }
+
+    if (u.pathname === '/api/stream') {
+      const matchUrl = u.searchParams.get('url');
+      if (!matchUrl) return send(res, 400, JSON.stringify({ ok: false, error: 'missing url' }), 'application/json');
+      const result = await discoverStream(matchUrl);
+      return send(res, 200, JSON.stringify({ ok: true, streamUrl: result.streamUrl }), 'application/json');
+    }
 
     if (u.pathname === '/api/info') {
       const src = u.searchParams.get('u');
