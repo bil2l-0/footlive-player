@@ -188,7 +188,9 @@ footer b{color:#6b7691;font-weight:700}
   const SEED='https://912acsss8af382.siiir.online/playerv5.php?match=4876160&key=298a5fb08863d3e7ec37e2ded1df0ee3';
   urlIn.value=SEED;
 
-  let hls=null;\n  let currentSource='';\n  let selectedVariant='';
+  let hls=null;
+  let currentSource='';
+  let selectedVariant='';
 
   function showLoad(txt){ ov.classList.remove('hide'); spin.style.display='block'; bigplay.style.display='none'; statusTxt.textContent=txt||'جارٍ التحميل…'; }
   function showPlay(){ ov.classList.remove('hide'); spin.style.display='none'; bigplay.style.display='grid'; statusTxt.textContent='اضغط للتشغيل'; }
@@ -215,7 +217,8 @@ footer b{color:#6b7691;font-weight:700}
       return;
     }
 
-    currentSource=src;\n    const api='/api/live.m3u8?u='+encodeURIComponent(src)+(selectedVariant?'&v='+encodeURIComponent(selectedVariant):'');
+    currentSource=src;
+    const api='/api/live.m3u8?u='+encodeURIComponent(src)+(selectedVariant?'&v='+encodeURIComponent(selectedVariant):'');
 
     if(Hls.isSupported()){
       hls=new Hls({
@@ -312,7 +315,8 @@ footer b{color:#6b7691;font-weight:700}
     else if(vid.webkitEnterFullscreen){ vid.webkitEnterFullscreen(); }
   });
 
-  load(SEED);\n  loadQualities(SEED);
+  load(SEED);
+  loadQualities(SEED);
 })();
 </script>
 </body>
