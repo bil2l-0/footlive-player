@@ -224,7 +224,7 @@ footer b{color:#6b7691;font-weight:700}
   const todayTab=document.getElementById('todayTab');
   const tomorrowTab=document.getElementById('tomorrowTab');
   let activeDay='today';
-  let matchesBusy=false;
+  let matchesRequest=0;
 
   function statusLabel(status){
     if(status==='live') return 'مباشرة';
@@ -276,19 +276,19 @@ footer b{color:#6b7691;font-weight:700}
       const response=await fetch('/api/matches?day='+day,{cache:'no-store'});
       const data=await response.json();
       if(!response.ok||!data.ok)throw new Error(data.error||'تعذر تحميل المباريات');
-      if(activeDay===day){
+      if(requestId===matchesRequest&&activeDay===day){
         renderMatches(data.matches||[]);
         matchesMeta.textContent=(data.matches||[]).length+' مباراة · تحديث تلقائي كل دقيقة';
       }
     }catch(error){
-      if(activeDay===day&&!quiet){
+      if(requestId===matchesRequest&&activeDay===day&&!quiet){
         matchesList.innerHTML='';
         const empty=document.createElement('div');empty.className='matches-empty';
         empty.textContent='تعذر جلب المباريات حالياً. سيتم إعادة المحاولة تلقائياً.';
         matchesList.appendChild(empty);
         matchesMeta.textContent=error.message;
       }
-    }finally{matchesBusy=false;}
+    }finally{}
   }
   async function openMatch(match,card,hint){
     if(match.streamUrl){
