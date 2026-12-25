@@ -308,7 +308,7 @@ async function getMatches(day) {
     try {
       const html = await fetchText(pageUrl);
       const cards = divCards(html).map(card => parseMatchCard(card, pageUrl)).filter(Boolean);
-      if (!cards.length) throw new Error('SirTV returned no readable match cards');
+      if (!cards.length && /AY_Match/i.test(html)) throw new Error('SirTV match cards could not be parsed');
       cards.sort((a,b) => new Date(a.startsAt) - new Date(b.startsAt));
       const result = { at: Date.now(), day, matches: cards };
       matchesCache.set(day, result);
@@ -334,7 +334,7 @@ function playerUrlFromHtml(html, base) {
   }
   return null;
 }
-function hardUrlsFromHtml(html, base) {
+function isAllowedHardHost(host) {\n  return isSirTvHost(host) || host === 'livekooravip.com' || host.endsWith('.livekooravip.com');\n}\nfunction hardUrlsFromHtml(html, base) {
   const values = [];
   const re = /(?:https?:)?\/\/[^"'\s<>\\]+\/hard\/[a-z0-9_-]+\.html(?:\?[^"'\s<>\\]*)?|(?:src|data-src|href)\s*=\s*["']([^"']*\/hard\/[a-z0-9_-]+\.html[^"']*)["']/gi;
   let m;
