@@ -44,8 +44,8 @@ function validatePlayerUrl(raw) {
   let parsed;
   try { parsed = new URL(raw); } catch { throw new Error('رابط SirTV غير صالح'); }
   const host = parsed.hostname.toLowerCase();
-  const allowed = /(^|\\.)(siiir\\.online|sirtv\\.info|sirtv\\.top|tvsiir\\.co|tvsiiir\\.co|siiiir\\.kora-live\\.app)$/.test(host);
-  if (parsed.protocol !== 'https:' || !allowed || !/\\/(?:playerv?\\w*|player\\w*)\\.php$/i.test(parsed.pathname)) {
+  const allowed = /(^|\.)(siiir\.online|sirtv\.info|sirtv\.top|tvsiir\.co|tvsiiir\.co|siiiir\.kora-live\.app)$/.test(host);
+  if (parsed.protocol !== 'https:' || !allowed || !/\/(?:playerv?\\w*|player\\w*)\.php$/i.test(parsed.pathname)) {
     throw new Error('الرابط غير مدعوم. استعمل رابط مشغّل SirTV مباشر.');
   }
   return parsed.toString();
