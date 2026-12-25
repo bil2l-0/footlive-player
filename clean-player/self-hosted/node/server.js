@@ -40,6 +40,17 @@ const bodyCache = new Map();   // playerUrl|variant -> { body, at }
 let edgeIdx = 0;
 const edgeOk = new Map();      // host -> lastOkAt
 
+function validatePlayerUrl(raw) {
+  let parsed;
+  try { parsed = new URL(raw); } catch { throw new Error('رابط SirTV غير صالح'); }
+  const host = parsed.hostname.toLowerCase();
+  const allowed = /(^|\\.)(siiir\\.online|sirtv\\.info|sirtv\\.top|tvsiir\\.co|tvsiiir\\.co|siiiir\\.kora-live\\.app)$/.test(host);
+  if (parsed.protocol !== 'https:' || !allowed || !/\\/(?:playerv?\\w*|player\\w*)\\.php$/i.test(parsed.pathname)) {
+    throw new Error('الرابط غير مدعوم. استعمل رابط مشغّل SirTV مباشر.');
+  }
+  return parsed.toString();
+}
+
 async function resolveTarget(playerUrl) {
   const c = pageCache.get(playerUrl);
   if (c && Date.now() - c.at < 15 * 60 * 1000) return c;
@@ -152,6 +163,26 @@ const server = http.createServer(async (req, res) => {
       if (!src) return send(res, 400, '{"ok":false,"error":"missing u"}', 'application/json');
       const t = await resolveTarget(src);
       return send(res, 200, JSON.stringify({ ok: true, id: t.id, server: t.server }), 'application/json');
+    }
+
+    if (u.pathname === '/api/qualities') {
+      const raw = u.searchParams.get('u');
+      if (!raw) return send(res, 400, JSON.stringify({ ok: false, error: 'missing u' }), 'application/json');
+      const src = validatePlayerUrl(raw);
+      const t = await resolveTarget(src);
+      const candidates = ['_hlv_hd', '_hlv_sd', '_hlv_360p', '_hlv_240p', '_hlv', '_' + t.server + '_hd', '_' + t.server];
+      const labels = { '_hlv_hd': 'HD', '_hlv_sd': 'SD', '_hlv_360p': '360p', '_hlv_240p': '240p', '_hlv': 'Auto' };
+      const available = [];
+      for (const variant of candidates) {
+        try {
+          const body = await fetchPlaylist(src, 'kooora/' + t.id, variant);
+          if (body && body.startsWith('#EXTM3U')) {
+            const label = labels[variant] || variant.replace(/^_/, '').toUpperCase();
+            if (!available.some(x => x.value === variant)) available.push({ label, value: variant });
+          }
+        } catch (_) {}
+      }
+      return send(res, 200, JSON.stringify({ ok: true, qualities: available }), 'application/json');
     }
 
     if (u.pathname === '/api/live.m3u8') {
