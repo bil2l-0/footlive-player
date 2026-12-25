@@ -90,6 +90,27 @@ header p{font-size:11.5px;color:var(--dim);margin-top:2px}
 .player-controls input[type=range]{width:105px;accent-color:var(--acc)}
 .player-controls label{display:flex;align-items:center;gap:7px;color:var(--dim);font-size:12px}
 .player-controls select{max-width:130px}
+.matches-panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:12px}
+.matches-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.matches-head h2{font-size:15px;font-weight:800}
+.day-tabs{display:flex;gap:7px}
+.day-tabs button{font:700 12px 'Tajawal',sans-serif;border:1px solid var(--line);border-radius:9px;padding:7px 13px;color:var(--dim);background:rgba(255,255,255,.04);cursor:pointer}
+.day-tabs button.active{color:#04121a;background:var(--acc);border-color:var(--acc)}
+.matches-meta{font-size:11px;color:var(--dim)}
+.matches-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.match-card{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px;text-align:center;padding:12px 9px;border:1px solid var(--line);border-radius:13px;background:rgba(255,255,255,.025);cursor:pointer;color:var(--txt);font:inherit;min-width:0}
+.match-card:hover{border-color:rgba(74,222,128,.45);background:rgba(74,222,128,.045)}
+.match-team{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0;font-size:12px;font-weight:700}
+.match-team img{width:34px;height:34px;object-fit:contain}
+.match-team span{max-width:100%;overflow-wrap:anywhere}
+.match-center{display:flex;flex-direction:column;align-items:center;gap:5px;min-width:64px}
+.match-time{font-size:13px;font-weight:800;direction:ltr}
+.match-state{font-size:10px;color:var(--dim);white-space:nowrap}
+.match-state.live{color:var(--live);font-weight:800}
+.match-state.finished{color:var(--dim)}
+.match-hint{grid-column:1/-1;font-size:10px;color:var(--dim);padding-top:4px}
+.matches-empty{grid-column:1/-1;text-align:center;color:var(--dim);padding:22px 8px;font-size:13px}
+@media(max-width:560px){.matches-list{grid-template-columns:1fr}.match-card{padding:10px}}
 .err{display:none;background:rgba(255,59,92,.09);border:1px solid rgba(255,59,92,.3);
   color:#ffb3c0;font-size:13px;padding:12px 14px;border-radius:12px;line-height:1.6}
 .err.show{display:block}
@@ -118,6 +139,20 @@ footer b{color:#6b7691;font-weight:700}
       <p>بث مباشر بدون إعلانات ولا نوافذ منبثقة</p>
     </div>
   </header>
+
+  <section class="matches-panel" aria-label="جدول المباريات">
+    <div class="matches-head">
+      <h2>مباريات SirTV</h2>
+      <div class="day-tabs">
+        <button type="button" id="todayTab" class="active">اليوم</button>
+        <button type="button" id="tomorrowTab">الغد</button>
+      </div>
+    </div>
+    <div class="matches-meta" id="matchesMeta">جارٍ تحميل المباريات…</div>
+    <div class="matches-list" id="matchesList">
+      <div class="matches-empty">جارٍ تحميل المباريات…</div>
+    </div>
+  </section>
 
   <div class="stage">
     <div class="badge" id="liveBadge"><i></i> LIVE</div>
@@ -183,6 +218,115 @@ footer b{color:#6b7691;font-weight:700}
         volumeRange=document.getElementById('volumeRange'),
         qualitySelect=document.getElementById('qualitySelect'),
         controlFsBtn=document.getElementById('controlFsBtn');
+
+  const matchesList=document.getElementById('matchesList');
+  const matchesMeta=document.getElementById('matchesMeta');
+  const todayTab=document.getElementById('todayTab');
+  const tomorrowTab=document.getElementById('tomorrowTab');
+  let activeDay='today';
+  let matchesBusy=false;
+
+  function statusLabel(status){
+    if(status==='live') return 'مباشرة';
+    if(status==='finished') return 'منتهية';
+    return 'لم تبدأ';
+  }
+  function timeLabel(value){
+    const date=new Date(value);
+    return Number.isNaN(date.getTime())?'--:--':date.toLocaleTimeString('ar-MA',{hour:'2-digit',minute:'2-digit',hour12:false});
+  }
+  function renderMatches(items){
+    matchesList.replaceChildren();
+    if(!items.length){
+      const empty=document.createElement('div');
+      empty.className='matches-empty';
+      empty.textContent='لا توجد مباريات في هذا اليوم حالياً.';
+      matchesList.appendChild(empty);
+      return;
+    }
+    items.forEach(function(match){
+      const card=document.createElement('button');
+      card.type='button';
+      card.className='match-card';
+      card.setAttribute('aria-label',match.home+' ضد '+match.away);
+      function makeTeam(name,logo){
+        const box=document.createElement('span'); box.className='match-team';
+        if(logo){const img=document.createElement('img');img.src=logo;img.alt='';img.loading='lazy';img.onerror=function(){img.remove();};box.appendChild(img);}
+        const label=document.createElement('span');label.textContent=name;box.appendChild(label);
+        return box;
+      }
+      const home=makeTeam(match.home,match.homeLogo);
+      const away=makeTeam(match.away,match.awayLogo);
+      const center=document.createElement('span');center.className='match-center';
+      const time=document.createElement('span');time.className='match-time';time.textContent=timeLabel(match.startsAt);
+      const state=document.createElement('span');state.className='match-state '+(match.status||'');
+      state.textContent=statusLabel(match.status);
+      center.append(time,state);
+      const hint=document.createElement('span');hint.className='match-hint';hint.textContent='اضغط لفتح المباراة';
+      card.append(home,center,away,hint);
+      card.addEventListener('click',function(){openMatch(match,card,hint);});
+      matchesList.appendChild(card);
+    });
+  }
+  async function loadMatches(day,quiet){
+    if(matchesBusy)return;
+    matchesBusy=true;
+    if(!quiet)matchesMeta.textContent='جارٍ تحميل مباريات '+(day==='today'?'اليوم':'الغد')+'…';
+    try{
+      const response=await fetch('/api/matches?day='+day,{cache:'no-store'});
+      const data=await response.json();
+      if(!response.ok||!data.ok)throw new Error(data.error||'تعذر تحميل المباريات');
+      if(activeDay===day){
+        renderMatches(data.matches||[]);
+        matchesMeta.textContent=(data.matches||[]).length+' مباراة · تحديث تلقائي كل دقيقة';
+      }
+    }catch(error){
+      if(activeDay===day&&!quiet){
+        matchesList.innerHTML='';
+        const empty=document.createElement('div');empty.className='matches-empty';
+        empty.textContent='تعذر جلب المباريات حالياً. سيتم إعادة المحاولة تلقائياً.';
+        matchesList.appendChild(empty);
+        matchesMeta.textContent=error.message;
+      }
+    }finally{matchesBusy=false;}
+  }
+  async function openMatch(match,card,hint){
+    if(match.streamUrl){
+      urlIn.value=match.streamUrl;selectedVariant='';load(match.streamUrl);loadQualities(match.streamUrl);return;
+    }
+    if(!match.matchUrl){
+      hint.textContent='رابط صفحة المباراة غير متوفر من SirTV.';
+      return;
+    }
+    hint.textContent='جارٍ البحث عن رابط البث…';
+    card.disabled=true;
+    try{
+      const response=await fetch('/api/stream?url='+encodeURIComponent(match.matchUrl),{cache:'no-store'});
+      const data=await response.json();
+      if(!response.ok||!data.ok)throw new Error(data.error||'تعذر فحص البث');
+      if(data.streamUrl){
+        match.streamUrl=data.streamUrl;
+        urlIn.value=data.streamUrl;
+        selectedVariant='';
+        load(data.streamUrl);
+        loadQualities(data.streamUrl);
+        hint.textContent='تم العثور على رابط البث.';
+      }else{
+        hint.textContent='البث غير متاح بعد. اضغط مجدداً لإعادة البحث.';
+      }
+    }catch(error){hint.textContent='تعذر جلب رابط البث. حاول مرة أخرى.';}
+    finally{card.disabled=false;}
+  }
+  function setDay(day){
+    activeDay=day;
+    todayTab.classList.toggle('active',day==='today');
+    tomorrowTab.classList.toggle('active',day==='tomorrow');
+    loadMatches(day,false);
+  }
+  todayTab.addEventListener('click',function(){setDay('today');});
+  tomorrowTab.addEventListener('click',function(){setDay('tomorrow');});
+  loadMatches('today',false);
+  setInterval(function(){loadMatches(activeDay,true);},60000);
 
   // pre-filled with the link the user shared
   const SEED='https://912acsss8af382.siiir.online/playerv5.php?match=4876160&key=298a5fb08863d3e7ec37e2ded1df0ee3';
