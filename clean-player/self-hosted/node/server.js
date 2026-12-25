@@ -280,7 +280,11 @@ function parseMatchCard(card, base) {
   const away = teamFromCard(card, 'TM2', base);
   const startsAt = parseStart(idTag ? attr(idTag[0], 'data-start') : '');
   const classes = ' ' + (idTag ? attr(idTag[0], 'class') : '') + ' ';
-  const status = /\b(finished|ended|ft)\b/i.test(classes) ? 'finished'
+  // Future kickoff takes priority over generic or stale live classes.
+  const kickoff = startsAt ? Date.parse(startsAt) : NaN;
+  const futureKickoff = Number.isFinite(kickoff) && kickoff > Date.now();
+  const status = futureKickoff ? 'scheduled'
+    : /\b(finished|ended|ft)\b/i.test(classes) ? 'finished'
     : /\b(live|playing|started)\b/i.test(classes) ? 'live' : 'scheduled';
   const href = matchLink(card, base);
   if (!home.name || !away.name || !startsAt) return null;
