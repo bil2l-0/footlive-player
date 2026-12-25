@@ -34,7 +34,11 @@ header h1{font-size:16px;font-weight:800;letter-spacing:.2px}
 header p{font-size:11.5px;color:var(--dim);margin-top:2px}
 
 /* player */
-.stage{position:relative;border-radius:18px;overflow:hidden;background:#000;
+.player-shell{display:flex;flex-direction:column;gap:0;overflow:hidden;border:1px solid var(--line);border-radius:18px;background:rgba(10,13,22,.92);box-shadow:0 24px 60px -18px rgba(0,0,0,.75)}
+.player-shell-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 15px;background:rgba(255,255,255,.025);border-bottom:1px solid var(--line)}
+.player-shell-head strong{font-size:14px;font-weight:800}
+.player-shell-head span{font-size:11px;color:var(--dim)}
+.stage{position:relative;border-radius:0;overflow:hidden;background:#000;
   border:1px solid var(--line);box-shadow:0 24px 60px -18px rgba(0,0,0,.9),0 0 0 1px rgba(255,255,255,.02) inset;
   aspect-ratio:16/9;width:100%}
 #vid{width:100%;height:100%;display:block;background:#000;object-fit:contain}
@@ -62,8 +66,8 @@ header p{font-size:11.5px;color:var(--dim);margin-top:2px}
 .badge.off{display:none}
 
 /* bar */
-.bar{display:flex;gap:8px;align-items:center;background:var(--panel);border:1px solid var(--line);
-  border-radius:14px;padding:8px;backdrop-filter:blur(14px)}
+.bar{display:flex;gap:8px;align-items:center;background:rgba(18,22,34,.72);border:0;border-top:1px solid var(--line);
+  border-radius:0;padding:9px 10px;backdrop-filter:blur(14px)}
 .bar input{flex:1;min-width:0;background:transparent;border:none;outline:none;color:var(--txt);
   font-family:inherit;font-size:13px;padding:8px 10px;direction:ltr;text-align:left}
 .bar input::placeholder{color:#5b6478}
@@ -77,14 +81,14 @@ header p{font-size:11.5px;color:var(--dim);margin-top:2px}
 .btn svg{width:15px;height:15px;fill:currentColor}
 
 /* controls under player */
-.ctrls{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center}
+.ctrls{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;padding:0 12px 12px}
 .ctrls .grp{display:flex;gap:8px;flex-wrap:wrap}
 .chip{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--dim);
   background:rgba(255,255,255,.035);border:1px solid var(--line);padding:7px 12px;border-radius:99px}
 .chip b{color:var(--acc);font-weight:700}
 .chip svg{width:13px;height:13px;fill:var(--acc)}
 
-.player-controls{display:flex;align-items:center;gap:9px;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px}
+.player-controls{display:flex;align-items:center;gap:9px;flex-wrap:wrap;background:rgba(18,22,34,.72);border:0;border-top:1px solid var(--line);border-radius:0;padding:10px 12px}
 .player-controls button,.player-controls select{font:700 12px 'Tajawal',sans-serif;color:var(--txt);background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:9px;padding:8px 12px;cursor:pointer}
 .player-controls button:hover,.player-controls select:hover{background:rgba(255,255,255,.12)}
 .player-controls input[type=range]{width:105px;accent-color:var(--acc)}
@@ -120,7 +124,11 @@ footer b{color:#6b7691;font-weight:700}
 
 @media(max-width:560px){
   .wrap{padding:10px;gap:10px}
-  .stage{border-radius:14px}
+  .player-shell{border-radius:14px}
+  .player-shell-head{align-items:flex-start;flex-direction:column;gap:3px}
+  .player-controls{gap:7px;padding:9px}
+  .player-controls label{font-size:11px}
+  .player-controls input[type=range]{width:82px}
   header h1{font-size:14.5px}
   .bar{flex-wrap:wrap}
   .bar input{flex:1 1 100%;order:-1;padding:6px 8px;font-size:12px}
@@ -154,47 +162,47 @@ footer b{color:#6b7691;font-weight:700}
     </div>
   </section>
 
-  <div class="stage">
-    <div class="badge" id="liveBadge"><i></i> LIVE</div>
-    <video id="vid" playsinline webkit-playsinline controls preload="auto"></video>
-    <div class="overlay" id="ov">
-      <div class="loadbox" id="loadbox">
-        <button class="bigplay" id="bigplay" style="display:none" aria-label="تشغيل">
-          <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-        </button>
-        <div class="spin" id="spin"></div>
-        <span id="statusTxt">جارٍ التحميل…</span>
+  <section class="player-shell" aria-label="مشغّل المباراة">
+    <div class="player-shell-head"><strong id="playerTitle">المشغّل</strong><span>اختر مباراة من الجدول أو أدخل رابط البث</span></div>
+    <div class="stage">
+      <div class="badge off" id="liveBadge"><i></i> LIVE</div>
+      <video id="vid" playsinline webkit-playsinline preload="auto"></video>
+      <div class="overlay" id="ov">
+        <div class="loadbox" id="loadbox">
+          <button class="bigplay" id="bigplay" style="display:none" aria-label="تشغيل">
+            <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+          </button>
+          <div class="spin" id="spin" style="display:none"></div>
+          <span id="statusTxt">اختر مباراة من الجدول لبدء المشاهدة</span>
+        </div>
       </div>
     </div>
-  </div>
-
-  <div class="bar">
-    <input id="urlIn" dir="ltr" placeholder="https://…/playerv5.php?match=…&key=…" spellcheck="false">
-    <button class="btn primary" id="goBtn">
-      <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg> تشغيل
-    </button>
-    <button class="btn ghost" id="fsBtn" title="ملء الشاشة">
-      <svg viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm0-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>
-    </button>
-  </div>
-
-  <div class="player-controls" aria-label="أدوات التحكم في البث">
-    <button id="playPauseBtn" type="button">▶ تشغيل</button>
-    <button id="muteBtn" type="button">🔊 كتم الصوت</button>
-    <label>الصوت <input id="volumeRange" type="range" min="0" max="1" step="0.05" value="1"></label>
-    <label>الجودة <select id="qualitySelect"><option value="">Auto</option></select></label>
-    <button id="controlFsBtn" type="button">⛶ ملء الشاشة</button>
-  </div>
-
-  <div class="ctrls">
-    <div class="grp">
-      <div class="chip"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 100 20 10 10 0 000-20zm0 18a8 8 0 110-16 8 8 0 010 16z"/></svg> <span id="resTxt">—</span></div>
-      <div class="chip"><svg viewBox="0 0 24 24"><path d="M3 3h18v2H3zM3 19h18v2H3zM3 8h12v2H3zM3 14h18v2H3z"/></svg> <span>تأخير منخفض</span></div>
+    <div class="bar">
+      <input id="urlIn" dir="ltr" placeholder="https://…/playerv5.php?match=…&key=…" spellcheck="false">
+      <button class="btn primary" id="goBtn">
+        <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg> تشغيل
+      </button>
+      <button class="btn ghost" id="fsBtn" title="ملء الشاشة">
+        <svg viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm0-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>
+      </button>
     </div>
-    <div class="grp">
-      <div class="chip"><b>0</b> إعلانات</div>
+    <div class="player-controls" aria-label="أدوات التحكم في البث">
+      <button id="playPauseBtn" type="button">▶ تشغيل</button>
+      <button id="muteBtn" type="button">🔊 كتم الصوت</button>
+      <label>الصوت <input id="volumeRange" type="range" min="0" max="1" step="0.05" value="1"></label>
+      <label>الجودة <select id="qualitySelect"><option value="">Auto</option></select></label>
+      <button id="controlFsBtn" type="button">⛶ ملء الشاشة</button>
     </div>
-  </div>
+    <div class="ctrls">
+      <div class="grp">
+        <div class="chip"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 100 20 10 10 0 000-20zm0 18a8 8 0 110-16 8 8 0 010 16z"/></svg> <span id="resTxt">—</span></div>
+        <div class="chip"><svg viewBox="0 0 24 24"><path d="M3 3h18v2H3zM3 19h18v2H3zM3 8h12v2H3zM3 14h18v2H3z"/></svg> <span>تأخير منخفض</span></div>
+      </div>
+      <div class="grp"><div class="chip"><b>0</b> إعلانات</div></div>
+    </div>
+  </section>
+
+  <div class="err" id="errBox"></div>
 
   <div class="err" id="errBox"></div>
 
@@ -269,8 +277,7 @@ footer b{color:#6b7691;font-weight:700}
     });
   }
   async function loadMatches(day,quiet){
-    if(matchesBusy)return;
-    matchesBusy=true;
+    const requestId=++matchesRequest;
     if(!quiet)matchesMeta.textContent='جارٍ تحميل مباريات '+(day==='today'?'اليوم':'الغد')+'…';
     try{
       const response=await fetch('/api/matches?day='+day,{cache:'no-store'});
@@ -328,9 +335,8 @@ footer b{color:#6b7691;font-weight:700}
   loadMatches('today',false);
   setInterval(function(){loadMatches(activeDay,true);},60000);
 
-  // pre-filled with the link the user shared
-  const SEED='https://912acsss8af382.siiir.online/playerv5.php?match=4876160&key=298a5fb08863d3e7ec37e2ded1df0ee3';
-  urlIn.value=SEED;
+  // Start on the match schedule; load a stream only after a match is selected or a URL is entered.
+  urlIn.value='';
 
   let hls=null;
   let currentSource='';
@@ -459,8 +465,7 @@ footer b{color:#6b7691;font-weight:700}
     else if(vid.webkitEnterFullscreen){ vid.webkitEnterFullscreen(); }
   });
 
-  load(SEED);
-  loadQualities(SEED);
+  updatePlayButton();
 })();
 </script>
 </body>
