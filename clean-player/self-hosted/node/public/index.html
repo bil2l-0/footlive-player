@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#07090f">
+<title>مشغّل نظيف — بدون إعلانات</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{
+  --bg:#07090f; --panel:rgba(18,22,34,.82); --line:rgba(255,255,255,.09);
+  --txt:#eef2ff; --dim:#8b95ad; --acc:#4ade80; --acc2:#22d3ee; --live:#ff3b5c;
+}
+html,body{height:100%}
+body{
+  background:var(--bg); color:var(--txt);
+  font-family:'Tajawal',system-ui,-apple-system,'Segoe UI',sans-serif;
+  display:flex; flex-direction:column; min-height:100dvh; overflow-x:hidden;
+  background-image:radial-gradient(900px 500px at 80% -10%,rgba(34,211,238,.10),transparent 60%),
+                   radial-gradient(700px 400px at 10% 110%,rgba(74,222,128,.08),transparent 60%);
+}
+.wrap{width:100%;max-width:1100px;margin:0 auto;padding:14px;display:flex;flex-direction:column;gap:14px;flex:1}
+
+/* header */
+header{display:flex;align-items:center;gap:10px;padding:4px 2px}
+.logo{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;flex:0 0 auto;
+  background:linear-gradient(145deg,rgba(34,211,238,.22),rgba(74,222,128,.14));
+  border:1px solid rgba(34,211,238,.3);box-shadow:0 0 22px rgba(34,211,238,.16)}
+.logo svg{width:20px;height:20px;fill:var(--acc2)}
+header h1{font-size:16px;font-weight:800;letter-spacing:.2px}
+header p{font-size:11.5px;color:var(--dim);margin-top:2px}
+
+/* player */
+.stage{position:relative;border-radius:18px;overflow:hidden;background:#000;
+  border:1px solid var(--line);box-shadow:0 24px 60px -18px rgba(0,0,0,.9),0 0 0 1px rgba(255,255,255,.02) inset;
+  aspect-ratio:16/9;width:100%}
+#vid{width:100%;height:100%;display:block;background:#000;object-fit:contain}
+.stage::after{content:'';position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 90px rgba(0,0,0,.55);border-radius:18px}
+
+.overlay{position:absolute;inset:0;display:grid;place-items:center;background:radial-gradient(circle at 50% 45%,rgba(7,9,15,.35),rgba(7,9,15,.88));z-index:5;transition:opacity .25s}
+.overlay.hide{opacity:0;pointer-events:none}
+.bigplay{width:78px;height:78px;border-radius:50%;border:none;cursor:pointer;display:grid;place-items:center;
+  background:linear-gradient(145deg,var(--acc2),#0ea5b7);box-shadow:0 12px 40px rgba(34,211,238,.4);
+  transition:transform .18s,box-shadow .18s}
+.bigplay:hover{transform:scale(1.06);box-shadow:0 16px 50px rgba(34,211,238,.55)}
+.bigplay:active{transform:scale(.96)}
+.bigplay svg{width:30px;height:30px;fill:#04121a;margin-right:4px}
+
+.spin{width:44px;height:44px;border-radius:50%;border:3px solid rgba(255,255,255,.12);border-top-color:var(--acc2);animation:sp .8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.loadbox{display:flex;flex-direction:column;align-items:center;gap:12px}
+.loadbox span{font-size:13px;color:var(--dim)}
+
+.badge{position:absolute;top:12px;inset-inline-start:12px;z-index:6;display:flex;align-items:center;gap:6px;
+  padding:5px 11px;border-radius:99px;font-size:11.5px;font-weight:800;letter-spacing:.4px;
+  background:rgba(255,59,92,.14);border:1px solid rgba(255,59,92,.4);color:#ff8ba0;backdrop-filter:blur(8px)}
+.badge i{width:7px;height:7px;border-radius:50%;background:var(--live);animation:pulse 1.6s infinite}
+@keyframes pulse{0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(255,59,92,.6)}50%{opacity:.5;box-shadow:0 0 0 6px rgba(255,59,92,0)}}
+.badge.off{display:none}
+
+/* bar */
+.bar{display:flex;gap:8px;align-items:center;background:var(--panel);border:1px solid var(--line);
+  border-radius:14px;padding:8px;backdrop-filter:blur(14px)}
+.bar input{flex:1;min-width:0;background:transparent;border:none;outline:none;color:var(--txt);
+  font-family:inherit;font-size:13px;padding:8px 10px;direction:ltr;text-align:left}
+.bar input::placeholder{color:#5b6478}
+.btn{border:none;cursor:pointer;font-family:inherit;font-weight:700;font-size:13px;
+  padding:10px 16px;border-radius:10px;display:flex;align-items:center;gap:7px;transition:.16s;flex:0 0 auto}
+.btn.primary{background:linear-gradient(145deg,var(--acc2),#0891b2);color:#04121a}
+.btn.primary:hover{filter:brightness(1.1)}
+.btn.primary:active{transform:scale(.97)}
+.btn.ghost{background:rgba(255,255,255,.05);color:var(--dim);border:1px solid var(--line)}
+.btn.ghost:hover{background:rgba(255,255,255,.09);color:var(--txt)}
+.btn svg{width:15px;height:15px;fill:currentColor}
+
+/* controls under player */
+.ctrls{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center}
+.ctrls .grp{display:flex;gap:8px;flex-wrap:wrap}
+.chip{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--dim);
+  background:rgba(255,255,255,.035);border:1px solid var(--line);padding:7px 12px;border-radius:99px}
+.chip b{color:var(--acc);font-weight:700}
+.chip svg{width:13px;height:13px;fill:var(--acc)}
+
+.err{display:none;background:rgba(255,59,92,.09);border:1px solid rgba(255,59,92,.3);
+  color:#ffb3c0;font-size:13px;padding:12px 14px;border-radius:12px;line-height:1.6}
+.err.show{display:block}
+
+footer{margin-top:auto;padding:16px 4px 22px;text-align:center;font-size:11.5px;color:#4d5566;line-height:1.8}
+footer b{color:#6b7691;font-weight:700}
+
+@media(max-width:560px){
+  .wrap{padding:10px;gap:10px}
+  .stage{border-radius:14px}
+  header h1{font-size:14.5px}
+  .bar{flex-wrap:wrap}
+  .bar input{flex:1 1 100%;order:-1;padding:6px 8px;font-size:12px}
+  .btn.primary{flex:1;justify-content:center}
+  .bigplay{width:64px;height:64px}
+  .bigplay svg{width:25px;height:25px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></div>
+    <div>
+      <h1>مشغّل نظيف</h1>
+      <p>بث مباشر بدون إعلانات ولا نوافذ منبثقة</p>
+    </div>
+  </header>
+
+  <div class="stage">
+    <div class="badge" id="liveBadge"><i></i> LIVE</div>
+    <video id="vid" playsinline webkit-playsinline controls preload="auto"></video>
+    <div class="overlay" id="ov">
+      <div class="loadbox" id="loadbox">
+        <button class="bigplay" id="bigplay" style="display:none" aria-label="تشغيل">
+          <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+        </button>
+        <div class="spin" id="spin"></div>
+        <span id="statusTxt">جارٍ التحميل…</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="bar">
+    <input id="urlIn" dir="ltr" placeholder="https://…/playerv5.php?match=…&key=…" spellcheck="false">
+    <button class="btn primary" id="goBtn">
+      <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg> تشغيل
+    </button>
+    <button class="btn ghost" id="fsBtn" title="ملء الشاشة">
+      <svg viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm0-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>
+    </button>
+  </div>
+
+  <div class="ctrls">
+    <div class="grp">
+      <div class="chip"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 100 20 10 10 0 000-20zm0 18a8 8 0 110-16 8 8 0 010 16z"/></svg> <span id="resTxt">—</span></div>
+      <div class="chip"><svg viewBox="0 0 24 24"><path d="M3 3h18v2H3zM3 19h18v2H3zM3 8h12v2H3zM3 14h18v2H3z"/></svg> <span>تأخير منخفض</span></div>
+    </div>
+    <div class="grp">
+      <div class="chip"><b>0</b> إعلانات</div>
+    </div>
+  </div>
+
+  <div class="err" id="errBox"></div>
+
+  <footer>
+    مشغّل مستقل — يشغّل البث المباشر فقط، بدون أي سكربتات إعلانية<br>
+    <b>Zaka</b>
+  </footer>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
+<script>
+(function(){
+  const vid=document.getElementById('vid'), ov=document.getElementById('ov'),
+        spin=document.getElementById('spin'), bigplay=document.getElementById('bigplay'),
+        statusTxt=document.getElementById('statusTxt'), urlIn=document.getElementById('urlIn'),
+        goBtn=document.getElementById('goBtn'), fsBtn=document.getElementById('fsBtn'),
+        liveBadge=document.getElementById('liveBadge'), resTxt=document.getElementById('resTxt'),
+        errBox=document.getElementById('errBox');
+
+  // pre-filled with the link the user shared
+  const SEED='https://912acsss8af382.siiir.online/playerv5.php?match=4876160&key=298a5fb08863d3e7ec37e2ded1df0ee3';
+  urlIn.value=SEED;
+
+  let hls=null;
+
+  function showLoad(txt){ ov.classList.remove('hide'); spin.style.display='block'; bigplay.style.display='none'; statusTxt.textContent=txt||'جارٍ التحميل…'; }
+  function showPlay(){ ov.classList.remove('hide'); spin.style.display='none'; bigplay.style.display='grid'; statusTxt.textContent='اضغط للتشغيل'; }
+  function hideOv(){ ov.classList.add('hide'); }
+  function err(msg){ errBox.textContent=msg; errBox.classList.add('show'); }
+
+  function destroy(){
+    if(hls){ try{hls.destroy();}catch(e){} hls=null; }
+  }
+
+  function load(raw){
+    let src=(raw||'').trim();
+    if(!src){ return; }
+    errBox.classList.remove('show');
+    destroy();
+    liveBadge.classList.add('off');
+    if(!/^https?:\/\//i.test(src)) src='https://'+src;
+    try{ urlIn.value=src; }catch(e){}
+    showLoad('جارٍ الاتصال بالبث…');
+
+    if(!window.Hls){
+      err('تعذّر تحميل مشغّل الفيديو. تحقّق من اتصالك بالإنترنت ثم أعد المحاولة.');
+      showPlay();
+      return;
+    }
+
+    const api='/api/live.m3u8?u='+encodeURIComponent(src);
+
+    if(Hls.isSupported()){
+      hls=new Hls({
+        lowLatencyMode:false,
+        liveSyncDurationCount:3,
+        liveMaxLatencyDurationCount:10,
+        maxLiveSyncPlaybackRate:1.5,
+        enableWorker:true,
+        backBufferLength:30,
+        manifestLoadingTimeOut:20000,
+        manifestLoadingMaxRetry:4,
+        manifestLoadingRetryDelay:800,
+        levelLoadingTimeOut:20000,
+        fragLoadingTimeOut:30000,
+        fragLoadingMaxRetry:6
+      });
+      hls.loadSource(api);
+      hls.attachMedia(vid);
+
+      hls.on(Hls.Events.MANIFEST_PARSED,function(){
+        liveBadge.classList.remove('off');
+        hideOv();
+        vid.play().catch(function(){ showPlay(); });
+      });
+      hls.on(Hls.Events.LEVEL_LOADED,function(e,d){
+        try{
+          if(d && d.details && d.details.live) liveBadge.classList.remove('off');
+        }catch(_){}
+      });
+      hls.on(Hls.Events.ERROR,function(e,d){
+        if(!d) return;
+        if(d.fatal){
+          if(d.type===Hls.ErrorTypes.NETWORK_ERROR){ showLoad('إعادة الاتصال…'); hls.startLoad(); }
+          else if(d.type===Hls.ErrorTypes.MEDIA_ERROR){ hls.recoverMediaError(); }
+          else { err('انقطع البث أو انتهت صلاحية الرابط. الصق رابطاً جديداً من الصفحة.'); showPlay(); destroy(); }
+        }
+      });
+      vid.addEventListener('loadedmetadata',function(){
+        const h=vid.videoHeight,w=vid.videoWidth;
+        if(h) resTxt.textContent=h+'p'+(w?' · '+w+'×'+h:'');
+      });
+    } else if(vid.canPlayType('application/vnd.apple.mpegurl')){
+      vid.src=api;
+      vid.addEventListener('loadedmetadata',function(){ hideOv(); vid.play().catch(function(){showPlay();}); });
+      vid.addEventListener('error',function(){ err('تعذّر تشغيل البث على هذا المتصفح.'); showPlay(); });
+    } else {
+      err('متصفحك لا يدعم تشغيل HLS. جرّب Chrome أو Safari حديثاً.');
+      showPlay();
+    }
+  }
+
+  bigplay.addEventListener('click',function(){ hideOv(); vid.play().catch(function(){}); });
+  vid.addEventListener('play',function(){ hideOv(); });
+  vid.addEventListener('pause',function(){});
+  goBtn.addEventListener('click',function(){ load(urlIn.value); });
+  urlIn.addEventListener('keydown',function(e){ if(e.key==='Enter'){ urlIn.blur(); load(urlIn.value); } });
+  fsBtn.addEventListener('click',function(){
+    const el=document.querySelector('.stage');
+    if(document.fullscreenElement){ document.exitFullscreen(); }
+    else if(el.requestFullscreen){ el.requestFullscreen(); }
+    else if(vid.webkitEnterFullscreen){ vid.webkitEnterFullscreen(); }
+  });
+
+  load(SEED);
+})();
+</script>
+</body>
+</html>
