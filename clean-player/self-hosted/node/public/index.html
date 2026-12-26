@@ -421,10 +421,10 @@ footer b{color:#6b7691;font-weight:700}
     const scale=Math.min(sw/vw,sh/vh);
     const pictureW=vw*scale, pictureH=vh*scale;
     const offsetX=(sw-pictureW)/2, offsetY=(sh-pictureH)/2;
-    // Slightly larger, shifted left and down to fully cover the purple SirTV mark.
-    const maskW=pictureW*.18, maskH=pictureH*.08;
-    brandMask.style.left=(offsetX+pictureW-maskW-pictureW*.075)+'px';
-    brandMask.style.top=(offsetY+pictureH*.075)+'px';
+    // Fine adjustment: keep the logo close to SirTV's original position.
+    const maskW=pictureW*.17, maskH=pictureH*.07;
+    brandMask.style.left=(offsetX+pictureW-maskW-pictureW*.045)+'px';
+    brandMask.style.top=(offsetY+pictureH*.06)+'px';
     brandMask.style.width=maskW+'px';
     brandMask.style.height=maskH+'px';
   }
