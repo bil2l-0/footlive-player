@@ -152,6 +152,25 @@ footer b{color:#6b7691;font-weight:700}
   .bigplay{width:64px;height:64px}
   .bigplay svg{width:25px;height:25px}
 }
+
+/* Dedicated embed mode: retain the full Clean Player controls, hide the site shell. */
+body.embed-mode{min-height:100dvh;overflow:hidden;background:#000;background-image:none}
+body.embed-mode .wrap{width:100%;max-width:none;height:100dvh;min-height:100dvh;padding:0;gap:0}
+body.embed-mode header,
+body.embed-mode .matches-panel,
+body.embed-mode .player-shell-head,
+body.embed-mode .bar,
+body.embed-mode .ctrls,
+body.embed-mode footer,
+body.embed-mode .err{display:none!important}
+body.embed-mode .player-shell{flex:1;min-height:0;width:100%;border:0;border-radius:0;box-shadow:none;background:#000}
+body.embed-mode .stage{flex:1;min-height:0;width:100%;height:100%;aspect-ratio:auto;border:0;border-radius:0;box-shadow:none}
+body.embed-mode .stage::after{border-radius:0}
+body.embed-mode #vid{width:100%;height:100%;object-fit:contain}
+body.embed-mode .player-controls{padding-bottom:max(10px,env(safe-area-inset-bottom))}
+body.embed-mode .badge{top:max(10px,env(safe-area-inset-top))}
+@media(max-width:560px){body.embed-mode .player-controls{padding-inline:8px}}
+
 </style>
 </head>
 <body>
@@ -240,6 +259,7 @@ footer b{color:#6b7691;font-weight:700}
         qualitySelect=document.getElementById('qualitySelect'),
         controlFsBtn=document.getElementById('controlFsBtn');
 
+  if(/^\/embed\/m-\d+\/?$/i.test(location.pathname)) document.body.classList.add('embed-mode');
   const matchesList=document.getElementById('matchesList');
   const matchesMeta=document.getElementById('matchesMeta');
   const todayTab=document.getElementById('todayTab');
@@ -250,7 +270,7 @@ footer b{color:#6b7691;font-weight:700}
   let routeMatchOpened='';
   let routeCheckedDays=new Set();
   function readMatchIdFromPath(){
-    const match=location.pathname.match(/^\/match\/(m-\d+)\/?$/i);
+    const match=location.pathname.match(/^\/(?:match|embed)\/(m-\d+)\/?$/i);
     return match?match[1].toLowerCase():'';
   }
   function navigateToMatch(match){
