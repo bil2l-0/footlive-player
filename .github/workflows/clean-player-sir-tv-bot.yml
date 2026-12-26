@@ -11,6 +11,9 @@ on:
     - cron: '*/5 * * * *'
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 concurrency:
   group: clean-player-sir-tv-stream-bot
   cancel-in-progress: false
@@ -41,3 +44,15 @@ jobs:
           CLEAN_PLAYER_URL: https://clean-player.enzonic.dev
           CLEAN_PLAYER_BOT_TOKEN: ${{ secrets.CLEAN_PLAYER_BOT_TOKEN }}
         run: node clean-player/self-hosted/node/scripts/sir-tv-stream-bot.cjs
+
+      - name: Persist discovered stream URLs in the repository
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add clean-player/self-hosted/node/data/streams.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Update discovered SirTV stream links"
+            git push
+          else
+            echo "No new stream URLs to persist."
+          fi
