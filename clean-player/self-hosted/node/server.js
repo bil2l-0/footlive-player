@@ -189,6 +189,7 @@ const SIRTV_PAGES = {
 const matchesCache = new Map();
 const matchesInFlight = new Map();
 const streamCache = new Map();
+let savedStreamsMtime = 0;
 const qualitiesCache = new Map();
 const qualitiesInFlight = new Map();
 const QUALITIES_CACHE_MS = 10 * 60 * 1000;
@@ -197,17 +198,26 @@ const MATCH_CACHE_MS = 20 * 1000;
 function loadSavedStreams() {
   try {
     const file = path.join(__dirname, 'data', 'streams.json');
+    const stat = fs.statSync(file);
+    if (stat.mtimeMs === savedStreamsMtime) return;
     const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const next = new Map();
     for (const [matchUrl, item] of Object.entries(saved || {})) {
       try {
         const validMatchUrl = sourceMatchUrl(matchUrl, 'https://tvsiiir.co/');
         const streamUrl = validateStreamUrl(item && item.streamUrl);
         if (validMatchUrl && streamUrl) {
-          streamCache.set(validMatchUrl, { at: Number(item.at) || Date.now(), streamUrl });
+          next.set(validMatchUrl, { at: Number(item.at) || Date.now(), streamUrl });
         }
       } catch {}
     }
-  } catch {}
+    streamCache.clear();
+    for (const [key, value] of next) streamCache.set(key, value);
+    savedStreamsMtime = stat.mtimeMs;
+    console.log('Reloaded saved SirTV streams:', streamCache.size);
+  } catch (e) {
+    console.warn('Could not reload saved SirTV streams:', e.message);
+  }
 }
 
 const streamDiscoveryInFlight = new Set();
@@ -406,6 +416,7 @@ async function refreshMatches(day) {
   finally { if (matchesInFlight.get(day) === pending) matchesInFlight.delete(day); }
 }
 async function getMatches(day) {
+  loadSavedStreams();
   if (!SIRTV_PAGES[day]) throw new Error('day must be today or tomorrow');
   const cached = matchesCache.get(day);
   if (cached) {
@@ -625,6 +636,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (u.pathname === '/api/stream') {
+      loadSavedStreams();
       const matchUrl = u.searchParams.get('url');
       if (!matchUrl) return send(res, 400, JSON.stringify({ ok: false, error: 'missing url' }), 'application/json');
       const result = await discoverStream(matchUrl);
