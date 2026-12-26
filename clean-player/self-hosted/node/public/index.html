@@ -45,12 +45,10 @@ header p{font-size:11.5px;color:var(--dim);margin-top:2px}
 .stage::after{content:'';position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 90px rgba(0,0,0,.55);border-radius:18px}
 
 /* FootLive overlay: masks the original in-stream channel watermark */
-.brand-mask{position:absolute;z-index:8;top:clamp(7px,3.8%,26px);right:clamp(7px,3.8%,30px);
-  width:clamp(150px,15.2vw,210px);height:clamp(48px,4.95vw,68px);
-  display:block;overflow:hidden;background:transparent;border:0;border-radius:0;
-  box-shadow:none;pointer-events:none}
+.brand-mask{position:absolute;z-index:8;display:block;overflow:hidden;
+  background:rgba(0,0,0,.72);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);
+  border:0;border-radius:5px;box-shadow:none;pointer-events:none}
 .brand-mask img{display:block;width:100%;height:100%;object-fit:contain;object-position:center}
-@media(max-width:600px){.brand-mask{top:3%;right:2.5%;width:clamp(112px,30vw,150px);height:clamp(36px,9.7vw,48px)}}
 
 
 .overlay{position:absolute;inset:0;display:grid;place-items:center;background:radial-gradient(circle at 50% 45%,rgba(7,9,15,.35),rgba(7,9,15,.88));z-index:5;transition:opacity .25s}
@@ -411,6 +409,30 @@ footer b{color:#6b7691;font-weight:700}
 
   // Start on the match schedule; load a stream only after a match is selected or a URL is entered.
   urlIn.value='';
+
+  // Keep the FootLive cover aligned with the actual video picture, not the browser window.
+  // This also handles fullscreen, resize and portrait/landscape rotation.
+  const brandMask=document.querySelector('.brand-mask');
+  function positionBrandMask(){
+    if(!brandMask || !stage) return;
+    const sw=stage.clientWidth, sh=stage.clientHeight;
+    const vw=vid.videoWidth || 16, vh=vid.videoHeight || 9;
+    if(!sw || !sh) return;
+    const scale=Math.min(sw/vw,sh/vh);
+    const pictureW=vw*scale, pictureH=vh*scale;
+    const offsetX=(sw-pictureW)/2, offsetY=(sh-pictureH)/2;
+    const maskW=pictureW*.14, maskH=pictureH*.062;
+    brandMask.style.left=(offsetX+pictureW-maskW-pictureW*.04)+'px';
+    brandMask.style.top=(offsetY+pictureH*.055)+'px';
+    brandMask.style.width=maskW+'px';
+    brandMask.style.height=maskH+'px';
+  }
+  if(window.ResizeObserver){ new ResizeObserver(positionBrandMask).observe(stage); }
+  window.addEventListener('resize',positionBrandMask);
+  window.addEventListener('orientationchange',function(){setTimeout(positionBrandMask,120);});
+  document.addEventListener('fullscreenchange',positionBrandMask);
+  vid.addEventListener('loadedmetadata',positionBrandMask);
+  positionBrandMask();
 
   let hls=null;
   let currentSource='';
