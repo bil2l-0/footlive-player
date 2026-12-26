@@ -190,7 +190,7 @@ footer b{color:#6b7691;font-weight:700}
       <button id="playPauseBtn" type="button">▶ تشغيل</button>
       <button id="muteBtn" type="button">🔊 كتم الصوت</button>
       <label>الصوت <input id="volumeRange" type="range" min="0" max="1" step="0.05" value="1"></label>
-      <label>الجودة <select id="qualitySelect"><option value="" selected disabled>اختر الجودة</option></select></label>
+      <label>الجودة <select id="qualitySelect"><option value="">Auto</option><option value="_quality_360p">360p</option><option value="_quality_480p">480p</option><option value="_quality_720p">720p</option><option value="_quality_1080p">1080p</option></select></label>
       <button id="controlFsBtn" type="button">⛶ ملء الشاشة</button>
     </div>
     <div class="ctrls">
@@ -380,12 +380,7 @@ footer b{color:#6b7691;font-weight:700}
     }
 
     currentSource=src;
-    if(!selectedVariant){
-      showLoad('اختر الجودة يدوياً من القائمة لبدء البث…');
-      spin.style.display='none';
-      return;
-    }
-    const api='/api/live.m3u8?u='+encodeURIComponent(src)+'&v='+encodeURIComponent(selectedVariant);
+    const api='/api/live.m3u8?u='+encodeURIComponent(src)+(selectedVariant?'&v='+encodeURIComponent(selectedVariant):'');
 
     if(Hls.isSupported()){
       hls=new Hls({
@@ -448,46 +443,41 @@ footer b{color:#6b7691;font-weight:700}
   let qualityRequest=0;
   async function loadQualities(src){
     const requestId=++qualityRequest;
-    qualitySelect.innerHTML='<option value="" selected disabled>جارٍ جلب الجودات…</option>';
     qualitySelect.disabled=true;
     try{
       const response=await fetch('/api/qualities?u='+encodeURIComponent(src),{cache:'no-store'});
       const data=await response.json();
       if(requestId!==qualityRequest) return;
-      qualitySelect.innerHTML='';
-      const placeholder=document.createElement('option');
-      placeholder.value='';
-      placeholder.disabled=true;
-      placeholder.selected=true;
-      placeholder.textContent='اختر الجودة';
-      qualitySelect.appendChild(placeholder);
-      if(!response.ok || !data.ok || !Array.isArray(data.qualities) || !data.qualities.length){
-        placeholder.textContent='لا توجد جودات متاحة';
-        qualitySelect.disabled=true;
-        statusTxt.textContent='لم يتم العثور على جودات بث متاحة لهذه المباراة.';
-        spin.style.display='none';
-        return;
-      }
-      data.qualities.forEach(function(item){
+      const qualities=response.ok && data.ok && Array.isArray(data.qualities)?data.qualities:[];
+      const targets=[
+        {height:360,label:'360p',value:'_quality_360p'},
+        {height:480,label:'480p',value:'_quality_480p'},
+        {height:720,label:'720p',value:'_quality_720p'},
+        {height:1080,label:'1080p',value:'_quality_1080p'}
+      ];
+      qualitySelect.innerHTML='<option value="">Auto</option>';
+      targets.forEach(function(target){
+        const found=qualities.find(function(item){
+          const match=String(item.label||'').match(/(\\d{3,4})p/i);
+          return match && Number(match[1])===target.height;
+        });
         const option=document.createElement('option');
-        option.value=item.value;
-        option.textContent=item.label;
+        option.value=found?found.value:'__unavailable_'+target.height;
+        option.textContent=target.label+(found?'':' (غير متوفرة)');
+        option.disabled=!found;
         qualitySelect.appendChild(option);
       });
       qualitySelect.disabled=false;
-      qualitySelect.value='';
-      statusTxt.textContent='تم العثور على '+data.qualities.length+' جودة. اختر واحدة لبدء البث.';
-      spin.style.display='none';
+      qualitySelect.value=selectedVariant||'';
     }catch(_){
       if(requestId!==qualityRequest) return;
-      qualitySelect.innerHTML='<option value="" selected disabled>تعذر جلب الجودات</option>';
-      qualitySelect.disabled=true;
-      statusTxt.textContent='تعذر جلب جودات البث. أعد اختيار المباراة للمحاولة مجدداً.';
-      spin.style.display='none';
+      qualitySelect.innerHTML='<option value="">Auto</option><option disabled>تعذر جلب الجودات</option>';
+      qualitySelect.disabled=false;
     }
   }
   qualitySelect.addEventListener('change',function(){
-    selectedVariant=qualitySelect.value;
+    selectedVariant=qualitySelect.value.startsWith('__unavailable_')?'':qualitySelect.value;
+    if(qualitySelect.value.startsWith('__unavailable_')) return;
     if(currentSource) load(currentSource);
   });
   function toggleFullscreen(){
