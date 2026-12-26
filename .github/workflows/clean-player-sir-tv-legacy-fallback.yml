@@ -1,0 +1,53 @@
+name: Clean Player SirTV Legacy Fallback Bot
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: clean-player-sir-tv-stream-bot
+  cancel-in-progress: false
+
+jobs:
+  legacy-fallback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install Puppeteer
+        working-directory: clean-player/self-hosted/node
+        run: npm install --no-save puppeteer@26
+
+      - name: Install Chrome
+        working-directory: clean-player/self-hosted/node
+        run: npx puppeteer browsers install chrome
+
+      - name: Run legacy SirTV fallback only for missing links
+        env:
+          CLEAN_PLAYER_URL: https://clean-player.enzonic.dev
+          CLEAN_PLAYER_BOT_TOKEN: \${{ secrets.CLEAN_PLAYER_BOT_TOKEN }}
+        run: node clean-player/self-hosted/node/scripts/sir-tv-legacy-fallback-bot.cjs
+
+      - name: Persist discovered links
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add clean-player/self-hosted/node/data/streams.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Save legacy SirTV fallback stream links"
+            git pull --rebase origin main
+            git push
+          else
+            echo "No fallback stream links to persist."
+          fi
