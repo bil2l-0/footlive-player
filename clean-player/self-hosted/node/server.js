@@ -70,30 +70,29 @@ async function fetchPlayerPage(playerUrl) {
 
 function extractStreamPath(html) {
   const source = String(html || '')
-    .replace(/\\\\\\//g, '/')
+    .replace(/\\\//g, '/')
     .replace(/\\u002f/gi, '/')
     .replace(/&amp;/gi, '&')
     .replace(/&#x2f;/gi, '/');
   const patterns = [
-    /\\bdata-path\\s*=\\s*(?:"([^"]+)"|'([^']+)'|([^\\s>]+))/i,
-    /\\bdata-mobile-path\\s*=\\s*(?:"([^"]+)"|'([^']+)'|([^\\s>]+))/i,
-    /["'](?:data-path|data-mobile-path)["']\\s*:\\s*["']([^"']+)["']/i,
-    /\\b(?:streamPath|videoPath|sourcePath)\\s*[:=]\\s*["']([^"']+)["']/i
+    /\bdata-path\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/i,
+    /\bdata-mobile-path\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/i,
+    /["'](?:data-path|data-mobile-path)["']\s*:\s*["']([^"']+)["']/i,
+    /\b(?:streamPath|videoPath|sourcePath)\s*[:=]\s*["']([^"']+)["']/i
   ];
   for (const pattern of patterns) {
     const match = pattern.exec(source);
     const value = match && (match[1] || match[2] || match[3]);
     if (!value) continue;
-    const normalized = value.replace(/\\\\\\//g, '/').trim().replace(/^\\/+/, '');
+    const normalized = value.replace(/\\\//g, '/').trim().replace(/^\/+/, '');
     const parts = normalized.split('/').filter(Boolean);
     const id = parts[parts.length - 1] || '';
-    if (!/^\\d+$/.test(id)) continue;
+    if (!/^\d+$/.test(id)) continue;
     const server = parts.length >= 3 ? parts[parts.length - 2] : 'hlv';
     return { id, server };
   }
   return null;
 }
-
 async function resolveTarget(playerUrl) {
   playerUrl = validatePlayerUrl(playerUrl);
   const c = pageCache.get(playerUrl);
