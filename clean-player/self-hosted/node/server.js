@@ -472,7 +472,7 @@ const server = http.createServer(async (req, res) => {
   try { u = new URL(req.url, 'http://localhost'); } catch { return send(res, 400, 'bad request'); }
 
   try {
-    if (u.pathname === '/' || u.pathname === '/index.html' || /^\/match\/m-\d+\/?$/i.test(u.pathname)) {
+    if (u.pathname === '/' || u.pathname === '/index.html' || /^\/(?:match|embed)\/m-\d+\/?$/i.test(u.pathname)) {
       const f = path.join(__dirname, 'public', 'index.html');
       return send(res, 200, fs.readFileSync(f), MIME['.html']);
     }
