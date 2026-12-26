@@ -307,7 +307,16 @@ async function fetchText(url, timeout = 18000) {
 async function getMatches(day) {
   if (!SIRTV_PAGES[day]) throw new Error('day must be today or tomorrow');
   const cached = matchesCache.get(day);
-  if (cached && Date.now() - cached.at < MATCH_CACHE_MS) return cached;
+  if (cached && Date.now() - cached.at < MATCH_CACHE_MS) {
+    for (const match of cached.matches) {
+      if (!match.streamUrl && match.matchUrl) {
+        const known = streamCache.get(match.matchUrl);
+        if (known && known.streamUrl) match.streamUrl = known.streamUrl;
+        else scheduleStreamDiscovery(match.matchUrl);
+      }
+    }
+    return cached;
+  }
   let lastError;
   for (const pageUrl of SIRTV_PAGES[day]) {
     try {
@@ -365,7 +374,7 @@ async function discoverStream(matchUrl) {
   const valid = sourceMatchUrl(matchUrl, 'https://tvsiiir.co/');
   if (!valid) throw new Error('Invalid SirTV match page URL');
   const cached = streamCache.get(valid);
-  if (cached && Date.now() - cached.at < (cached.streamUrl ? 90000 : 12000)) return cached;
+  if (cached && Date.now() - cached.at < (cached.streamUrl ? 90000 : 2500)) return cached;
   const pageHtml = await fetchText(valid, 20000);
   let streamUrl = playerUrlFromHtml(pageHtml, valid);
   if (!streamUrl) {
@@ -405,7 +414,7 @@ const server = http.createServer(async (req, res) => {
         ok: true, day: result.day,
         updatedAt: new Date(result.at).toISOString(),
         matches: result.matches
-      }), 'application/json; charset=utf-8', { 'Cache-Control': 'public, max-age=30' });
+      }), 'application/json; charset=utf-8', { 'Cache-Control': 'no-store, no-cache, must-revalidate' });
     }
 
     if (u.pathname === '/api/stream') {
