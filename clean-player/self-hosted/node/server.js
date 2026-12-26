@@ -158,7 +158,8 @@ const SIRTV_PAGES = {
 };
 const matchesCache = new Map();
 const streamCache = new Map();
-const MATCH_CACHE_MS = 90 * 1000;
+const MATCH_CACHE_MS = 20 * 1000;
+const streamDiscoveryInFlight = new Set();
 
 function decodeHtml(value) {
   return String(value || '')
@@ -291,7 +292,7 @@ function parseMatchCard(card, base) {
   return {
     id, home: home.name, away: away.name,
     homeLogo: home.logo, awayLogo: away.logo,
-    startsAt, status, matchUrl: href, streamUrl: null
+    startsAt, status, matchUrl: href, streamUrl: playerUrlFromHtml(card, base)
   };
 }
 async function fetchText(url, timeout = 18000) {
@@ -314,6 +315,13 @@ async function getMatches(day) {
       const cards = divCards(html).map(card => parseMatchCard(card, pageUrl)).filter(Boolean);
       if (!cards.length && /AY_Match/i.test(html)) throw new Error('SirTV match cards could not be parsed');
       cards.sort((a,b) => new Date(a.startsAt) - new Date(b.startsAt));
+      for (const match of cards) {
+        if (!match.streamUrl && match.matchUrl) {
+          const known = streamCache.get(match.matchUrl);
+          if (known && known.streamUrl) match.streamUrl = known.streamUrl;
+          else scheduleStreamDiscovery(match.matchUrl);
+        }
+      }
       const result = { at: Date.now(), day, matches: cards };
       matchesCache.set(day, result);
       return result;
@@ -357,7 +365,7 @@ async function discoverStream(matchUrl) {
   const valid = sourceMatchUrl(matchUrl, 'https://tvsiiir.co/');
   if (!valid) throw new Error('Invalid SirTV match page URL');
   const cached = streamCache.get(valid);
-  if (cached && Date.now() - cached.at < 120000) return cached;
+  if (cached && Date.now() - cached.at < (cached.streamUrl ? 90000 : 12000)) return cached;
   const pageHtml = await fetchText(valid, 20000);
   let streamUrl = playerUrlFromHtml(pageHtml, valid);
   if (!streamUrl) {
@@ -372,6 +380,11 @@ async function discoverStream(matchUrl) {
   const result = { at: Date.now(), streamUrl };
   streamCache.set(valid, result);
   return result;
+}
+function scheduleStreamDiscovery(matchUrl) {
+  if (!matchUrl || streamDiscoveryInFlight.has(matchUrl)) return;
+  streamDiscoveryInFlight.add(matchUrl);
+  discoverStream(matchUrl).catch(() => {}).finally(() => streamDiscoveryInFlight.delete(matchUrl));
 }
 
 const server = http.createServer(async (req, res) => {
