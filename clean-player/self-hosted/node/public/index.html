@@ -234,9 +234,13 @@ footer b{color:#6b7691;font-weight:700}
 
   function effectiveMatchStatus(match){
     const kickoff=Date.parse(match && match.startsAt || '');
-    // Future fixtures must never inherit stale live/finished labels from the source.
-    if(Number.isFinite(kickoff) && kickoff>Date.now()) return 'scheduled';
-    return match && ['live','finished'].includes(match.status) ? match.status : 'scheduled';
+    if(match && match.status==='finished') return 'finished';
+    if(Number.isFinite(kickoff)){
+      const elapsed=Date.now()-kickoff;
+      if(elapsed<0) return 'scheduled';
+      if(elapsed<=4*60*60*1000) return 'live';
+    }
+    return match && match.status==='live' ? 'live' : 'scheduled';
   }
   function statusLabel(status){
     if(status==='live') return 'مباشرة';
@@ -290,7 +294,7 @@ footer b{color:#6b7691;font-weight:700}
       if(!response.ok||!data.ok)throw new Error(data.error||'تعذر تحميل المباريات');
       if(requestId===matchesRequest&&activeDay===day){
         renderMatches(data.matches||[]);
-        matchesMeta.textContent=(data.matches||[]).length+' مباراة · تحديث تلقائي كل دقيقة';
+        matchesMeta.textContent=(data.matches||[]).length+' مباراة · تحديث كل 20 ثانية والبحث عن البث تلقائياً';
       }
     }catch(error){
       if(requestId===matchesRequest&&activeDay===day&&!quiet){
@@ -310,23 +314,29 @@ footer b{color:#6b7691;font-weight:700}
       hint.textContent='رابط صفحة المباراة غير متوفر من SirTV.';
       return;
     }
-    hint.textContent='جارٍ البحث عن رابط البث…';
+    hint.textContent='كنقلب على رابط البث من SirTV… غادي نعاود المحاولة تلقائياً.';
     card.disabled=true;
+    let found=false;
     try{
-      const response=await fetch('/api/stream?url='+encodeURIComponent(match.matchUrl),{cache:'no-store'});
-      const data=await response.json();
-      if(!response.ok||!data.ok)throw new Error(data.error||'تعذر فحص البث');
-      if(data.streamUrl){
-        match.streamUrl=data.streamUrl;
-        urlIn.value=data.streamUrl;
-        selectedVariant='';
-        load(data.streamUrl);
-        loadQualities(data.streamUrl);
-        hint.textContent='تم العثور على رابط البث.';
-      }else{
-        hint.textContent='البث غير متاح بعد. اضغط مجدداً لإعادة البحث.';
+      for(let attempt=0;attempt<18;attempt++){
+        const response=await fetch('/api/stream?url='+encodeURIComponent(match.matchUrl),{cache:'no-store'});
+        const data=await response.json();
+        if(!response.ok||!data.ok)throw new Error(data.error||'تعذر فحص البث');
+        if(data.streamUrl){
+          found=true;
+          match.streamUrl=data.streamUrl;
+          urlIn.value=data.streamUrl;
+          selectedVariant='';
+          load(data.streamUrl);
+          loadQualities(data.streamUrl);
+          hint.textContent='تم العثور على رابط البث من SirTV.';
+          break;
+        }
+        hint.textContent='مازال ما بانش رابط البث؛ إعادة البحث '+(attempt+1)+'/18…';
+        await new Promise(resolve=>setTimeout(resolve,5000));
       }
-    }catch(error){hint.textContent='تعذر جلب رابط البث. حاول مرة أخرى.';}
+      if(!found) hint.textContent='SirTV ما عطاش رابط البث بعد. غادي يبقى الجدول يعاود التحديث؛ عاود الضغط لاحقاً.';
+    }catch(error){hint.textContent='تعذر جلب رابط البث: '+error.message;}
     finally{card.disabled=false;}
   }
   function setDay(day){
