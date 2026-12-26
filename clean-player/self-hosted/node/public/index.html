@@ -87,6 +87,9 @@ header p{font-size:11.5px;color:var(--dim);margin-top:2px}
 .btn.ghost:hover{background:rgba(255,255,255,.09);color:var(--txt)}
 .btn svg{width:15px;height:15px;fill:currentColor}
 
+/* Hide the raw SirTV player URL and manual URL loader from viewers. */
+.bar{display:none!important}
+
 /* controls under player */
 .ctrls{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;padding:0 12px 12px}
 .ctrls .grp{display:flex;gap:8px;flex-wrap:wrap}
@@ -378,7 +381,7 @@ body.embed-mode .badge{top:max(10px,env(safe-area-inset-top))}
   }
   async function openMatch(match,card,hint){
     if(match.streamUrl){
-      urlIn.value=match.streamUrl;selectedVariant='';load(match.streamUrl);loadQualities(match.streamUrl);return;
+      urlIn.value='';selectedVariant='';load(match.streamUrl);loadQualities(match.streamUrl);return;
     }
     if(!match.matchUrl){
       hint.textContent='رابط صفحة المباراة غير متوفر من SirTV.';
@@ -395,7 +398,7 @@ body.embed-mode .badge{top:max(10px,env(safe-area-inset-top))}
         if(data.streamUrl){
           found=true;
           match.streamUrl=data.streamUrl;
-          urlIn.value=data.streamUrl;
+          urlIn.value='';
           selectedVariant='';
           load(data.streamUrl);
           loadQualities(data.streamUrl);
@@ -475,7 +478,7 @@ body.embed-mode .badge{top:max(10px,env(safe-area-inset-top))}
     destroy();
     liveBadge.classList.add('off');
     if(!/^https?:\/\//i.test(src)) src='https://'+src;
-    try{ urlIn.value=src; }catch(e){}
+    try{ urlIn.value=''; }catch(e){}
     showLoad('Connecting to the stream…');
 
     if(!window.Hls){
