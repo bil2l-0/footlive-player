@@ -1,6 +1,11 @@
 name: Clean Player SirTV Legacy Fallback Bot
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'clean-player/self-hosted/node/scripts/sir-tv-legacy-fallback-bot.cjs'
+      - '.github/workflows/clean-player-sir-tv-legacy-fallback.yml'
   schedule:
     - cron: '*/5 * * * *'
   workflow_dispatch:
