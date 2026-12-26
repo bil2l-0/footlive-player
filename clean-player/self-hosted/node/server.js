@@ -537,8 +537,8 @@ const server = http.createServer(async (req, res) => {
           const streamPath = 'kooora/' + t.id;
           const discovered = new Map();
           const addVariant = (variant, height = 0) => {
-            if (!variant || !/^_[a-z0-9]+(?:_[a-z0-9]+)*_(?:uhd|hd|md|sd|\\d{3,4}p)$/i.test(variant)) return;
-            const suffix = variant.match(/_(uhd|hd|md|sd|\\d{3,4}p)$/i)?.[1]?.toLowerCase() || '';
+            if (!variant || !/^_[a-z0-9]+(?:_[a-z0-9]+)*_(?:uhd|hd|md|sd|\d{3,4}p)$/i.test(variant)) return;
+            const suffix = variant.match(/_(uhd|hd|md|sd|\d{3,4}p)$/i)?.[1]?.toLowerCase() || '';
             const inferred = suffix === 'uhd' ? 2160 : suffix === 'hd' ? 720 : suffix === 'md' ? 480 : suffix === 'sd' ? 360 : Number.parseInt(suffix, 10) || 0;
             discovered.set(variant, Math.max(height || 0, inferred));
           };
@@ -549,16 +549,16 @@ const server = http.createServer(async (req, res) => {
           }));
           for (const master of masters) {
             if (!master || !master.startsWith('#EXTM3U') || !master.includes('#EXT-X-STREAM-INF')) continue;
-            const lines = master.split(/\\r?\\n/);
+            const lines = master.split(/\r?\n/);
             let pendingHeight = 0;
             for (const line of lines) {
               if (line.startsWith('#EXT-X-STREAM-INF')) {
-                const resolution = /RESOLUTION=\\d+x(\\d+)/i.exec(line);
+                const resolution = /RESOLUTION=\d+x(\d+)/i.exec(line);
                 pendingHeight = resolution ? Number(resolution[1]) : 0;
                 continue;
               }
               if (!line || line.startsWith('#')) continue;
-              const match = /([a-z0-9]+(?:_[a-z0-9]+)*_(?:uhd|hd|md|sd|\\d{3,4}p))/i.exec(line);
+              const match = /([a-z0-9]+(?:_[a-z0-9]+)*_(?:uhd|hd|md|sd|\d{3,4}p))/i.exec(line);
               if (match) addVariant('_' + match[1], pendingHeight);
               pendingHeight = 0;
             }
@@ -576,7 +576,7 @@ const server = http.createServer(async (req, res) => {
               const body = await fetchPlaylist(src, streamPath, variant);
               if (!body || !body.startsWith('#EXTM3U')) return null;
               const label = height ? height + 'p'
-                : variant.match(/_(uhd|hd|md|sd|\\d{3,4}p)$/i)?.[1]?.toUpperCase() || variant;
+                : variant.match(/_(uhd|hd|md|sd|\d{3,4}p)$/i)?.[1]?.toUpperCase() || variant;
               return { label, value: variant, height };
             } catch (_) { return null; }
           }));
