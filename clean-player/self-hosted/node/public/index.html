@@ -49,7 +49,7 @@ header p{font-size:11.5px;color:var(--dim);margin-top:2px}
   width:clamp(150px,15.2vw,210px);height:clamp(48px,4.95vw,68px);
   display:block;overflow:hidden;background:transparent;border:0;border-radius:0;
   box-shadow:none;pointer-events:none}
-.brand-mask img{display:block;width:100%;height:100%;object-fit:fill;object-position:center}
+.brand-mask img{display:block;width:100%;height:100%;object-fit:contain;object-position:center}
 @media(max-width:600px){.brand-mask{top:3%;right:2.5%;width:clamp(112px,30vw,150px);height:clamp(36px,9.7vw,48px)}}
 
 
@@ -185,7 +185,7 @@ footer b{color:#6b7691;font-weight:700}
     <div class="stage no-source">
       <div class="badge off" id="liveBadge"><i></i> LIVE</div>
       <video id="vid" playsinline webkit-playsinline preload="auto"></video>
-      <div class="brand-mask" aria-hidden="true"><img src="/assets/footlive-logo.webp" alt=""></div>
+      <div class="brand-mask" aria-hidden="true"><img src="/assets/footlive-logo.png" alt=""></div>
       <div class="overlay" id="ov">
         <div class="loadbox" id="loadbox">
           <button class="bigplay" id="bigplay" style="display:none" aria-label="Play">
