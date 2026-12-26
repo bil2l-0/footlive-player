@@ -66,6 +66,14 @@ function isPlayer(value, base) {
       /^\d+$/.test(u.searchParams.get('match') || '') && Boolean(u.searchParams.get('key'));
   } catch { return false; }
 }
+function isDirectHls(value, base) {
+  try {
+    const u = new URL(value, base);
+    return u.protocol === 'https:' && u.hostname.toLowerCase() === 'cdn.live.easybroadcast.io' &&
+      /^\/abr_corp\/[a-z0-9_-]+\/[^/]+\.m3u8$/i.test(u.pathname) &&
+      Boolean(u.searchParams.get('token'));
+  } catch { return false; }
+}
 function isHard(value, base) {
   try {
     const u = new URL(value, base), h = u.hostname.toLowerCase();
@@ -175,7 +183,7 @@ async function inspectLive(page) {
   return null;
 }
 async function findPlayer(page) {
-  await sleep(5000);
+  await sleep(7000);
   const frames = await page.evaluate(() => [...document.querySelectorAll('iframe')]
     .map(x=>x.getAttribute('src')||x.getAttribute('data-src')||'').filter(Boolean));
   for(const v of frames) if(isPlayer(v,page.url())) return new URL(v,page.url()).href;
@@ -187,8 +195,15 @@ async function scrapeOne(browser, match) {
   await page.setUserAgent(UA);
   page.setDefaultNavigationTimeout(30000);
   let detected=null;
-  page.on('request',r=>{if(isHard(r.url(),page.url()))detected=r.url();});
-  page.on('response',r=>{if(isHard(r.url(),page.url()))detected=r.url();});
+  let detectedHls=null;
+  page.on('request',r=>{
+    if(isHard(r.url(),page.url()))detected=r.url();
+    if(isDirectHls(r.url(),page.url()))detectedHls=r.url();
+  });
+  page.on('response',r=>{
+    if(isHard(r.url(),page.url()))detected=r.url();
+    if(isDirectHls(r.url(),page.url()))detectedHls=r.url();
+  });
   try {
     for(const listUrl of LISTS){
       try {
@@ -203,6 +218,7 @@ async function scrapeOne(browser, match) {
         if(!hard || !isHard(hard,page.url())) continue;
         await page.goto(new URL(hard,page.url()).href,{waitUntil:'domcontentloaded',timeout:30000});
         const player=await findPlayer(page);
+        if(detectedHls) return detectedHls;
         if(player) return player;
       } catch(e) { console.log('Legacy source attempt failed:',e.message); }
     }
@@ -212,7 +228,18 @@ async function scrapeOne(browser, match) {
 async function main() {
   const [today, tomorrow] = await Promise.all([getPublicMatches('today'), getPublicMatches('tomorrow')]);
   const savedStreams = loadSavedStreams();
-  const matches = [...today, ...tomorrow].filter(match => match.matchUrl && !match.streamUrl && match.status !== 'finished' && !savedStreams[match.matchUrl]);
+  const matches = [...today, ...tomorrow].filter(match => {
+    if (!match.matchUrl || match.status === 'finished') return false;
+    const saved = savedStreams[match.matchUrl];
+    const savedUrl = saved && saved.streamUrl || '';
+    let refreshExpiringHls = false;
+    try {
+      const u = new URL(savedUrl);
+      const expires = Number(u.searchParams.get('expires')) * 1000;
+      refreshExpiringHls = isDirectHls(savedUrl) && Number.isFinite(expires) && expires > 0 && expires < Date.now() + 15 * 60 * 1000;
+    } catch {}
+    return (!match.streamUrl && !saved) || refreshExpiringHls;
+  });
   console.log('Legacy fallback candidates:',matches.length);
   if(!matches.length) return;
   const browser=await puppeteer.launch({headless:true,args:['--no-sandbox','--disable-setuid-sandbox','--disable-dev-shm-usage']});
@@ -222,9 +249,11 @@ async function main() {
       try{
         const streamUrl=await scrapeOne(browser,match);
         if(!streamUrl){console.log('No legacy player found; next cycle will retry.');continue;}
-        const playerId=new URL(streamUrl).searchParams.get('match');
-        const fixtureId=new URL(match.matchUrl).searchParams.get('match')||new URL(match.matchUrl).searchParams.get('m')||new URL(match.matchUrl).searchParams.get('fixture');
-        if(fixtureId && playerId!==fixtureId){console.log('Rejected: fixture/player ID mismatch.');continue;}
+        if (!isDirectHls(streamUrl)) {
+          const playerId=new URL(streamUrl).searchParams.get('match');
+          const fixtureId=new URL(match.matchUrl).searchParams.get('match')||new URL(match.matchUrl).searchParams.get('m')||new URL(match.matchUrl).searchParams.get('fixture');
+          if(fixtureId && playerId!==fixtureId){console.log('Rejected: fixture/player ID mismatch.');continue;}
+        }
         saveLocalStream(match.matchUrl, streamUrl);
         console.log('Legacy fallback saved locally:',match.id);
       }catch(e){console.error('Legacy fallback failed for',match.id,':',e.message);}
