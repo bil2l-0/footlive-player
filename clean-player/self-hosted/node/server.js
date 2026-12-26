@@ -53,8 +53,12 @@ function validatePlayerUrl(raw) {
 function validateExternalHlsUrl(raw) {
   let parsed;
   try { parsed = new URL(raw); } catch { throw new Error('رابط HLS غير صالح'); }
-  if (parsed.protocol !== 'https:' || parsed.hostname.toLowerCase() !== 'cdn.live.easybroadcast.io' ||
-      !/^\/abr_corp\/[a-z0-9_-]+\/(?:[^/]+\.m3u8|[^/]+)$/i.test(parsed.pathname)) {
+  const parts = parsed.pathname.split('/').filter(Boolean);
+  const validPath = parts.length >= 3 &&
+    parts[0] === 'abr_corp' &&
+    /^[a-z0-9_-]+$/i.test(parts[1]) &&
+    parts.slice(2).every(part => /^[a-z0-9._~%-]+$/i.test(part) && decodeURIComponent(part) !== '..');
+  if (parsed.protocol !== 'https:' || parsed.hostname.toLowerCase() !== 'cdn.live.easybroadcast.io' || !validPath) {
     throw new Error('مصدر HLS الخارجي غير مسموح');
   }
   return parsed.toString();
@@ -743,7 +747,21 @@ const server = http.createServer(async (req, res) => {
         const isPlaylist = /\.m3u8(?:$|\?)/i.test(finalUrl) || /mpegurl/i.test(contentType);
         if (isPlaylist) {
           let playlist = await upstream.text();
-          const proxy = value => '/api/live.m3u8?u=' + encodeURIComponent(new URL(value, finalUrl).href);
+          const proxy = value => {
+            const child = new URL(value, finalUrl);
+            const parent = new URL(finalUrl);
+            // EasyBroadcast signs the channel path. Relative child playlists,
+            // segments and encryption keys must inherit the same short-lived
+            // token parameters or the CDN rejects them with 403.
+            if (child.hostname.toLowerCase() === parent.hostname.toLowerCase()) {
+              for (const key of ['token', 'expires', 'token_path']) {
+                if (!child.searchParams.has(key) && parent.searchParams.has(key)) {
+                  child.searchParams.set(key, parent.searchParams.get(key));
+                }
+              }
+            }
+            return '/api/live.m3u8?u=' + encodeURIComponent(child.href);
+          };
           playlist = playlist.split(/\r?\n/).map(line => {
             if (!line) return line;
             if (line.startsWith('#')) return line.replace(/URI="([^"]+)"/g, (_, value) => 'URI="' + proxy(value) + '"');
