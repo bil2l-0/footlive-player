@@ -281,12 +281,12 @@ async function main() {
   });
   console.log('Legacy fallback candidates:',matches.length);
   if(!matches.length) return;
-  const browser=await puppeteer.launch({headless:true,args:['--no-sandbox','--disable-setuid-sandbox','--disable-dev-shm-usage']});
+  const fallbackBrowser=await puppeteer.launch({headless:true,args:['--no-sandbox','--disable-setuid-sandbox','--disable-dev-shm-usage']});
   try {
     for(const match of matches){
       console.log('Legacy fallback:',match.home,'vs',match.away);
       try{
-        const streamUrl=await scrapeOne(browser,match);
+        const streamUrl=await scrapeOne(fallbackBrowser,match);
         if(!streamUrl){console.log('No legacy player found; next cycle will retry.');continue;}
         if (!isDirectHls(streamUrl)) {
           const playerId=new URL(streamUrl).searchParams.get('match');
@@ -297,7 +297,7 @@ async function main() {
         console.log('Legacy fallback saved locally:',match.id);
       }catch(e){console.error('Legacy fallback failed for',match.id,':',e.message);}
     }
-  } finally { await browser.close(); }
+  } finally { await fallbackBrowser.close(); }
   console.log('Legacy fallback cycle completed.');
 }
 main().catch(e=>{console.error(e.stack||e.message);process.exit(1);});
