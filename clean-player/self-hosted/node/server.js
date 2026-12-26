@@ -150,7 +150,7 @@ function send(res, code, body, type, extra) {
 
 function botAuthorized(req) {
   const expected = process.env.CLEAN_PLAYER_BOT_TOKEN || '';
-  const supplied = String(req.headers.authorization || '').replace(/^Bearer\\s+/i, '');
+  const supplied = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
   return Boolean(expected && supplied && supplied === expected);
 }
 
