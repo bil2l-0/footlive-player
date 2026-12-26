@@ -190,7 +190,7 @@ footer b{color:#6b7691;font-weight:700}
         <button id="muteBtn" type="button"></button>
         <input id="volumeRange" type="range" min="0" max="1" step="0.05" value="1" aria-label="Volume">
         <span class="spacer"></span>
-        <select id="qualitySelect" aria-label="Quality" title="Quality"><option value="">Auto</option><option value="_quality_360p">360p</option><option value="_quality_480p">480p</option><option value="_quality_720p">720p</option><option value="_quality_1080p">1080p</option></select>
+        <select id="qualitySelect" aria-label="Quality" title="Quality"><option value="">Auto</option></select>
         <button id="controlFsBtn" type="button"></button>
       </div>
     </div>
@@ -501,29 +501,23 @@ footer b{color:#6b7691;font-weight:700}
       const data=await response.json();
       if(requestId!==qualityRequest) return;
       const qualities=response.ok && data.ok && Array.isArray(data.qualities)?data.qualities:[];
-      const targets=[
-        {height:360,label:'360p',value:'_quality_360p'},
-        {height:480,label:'480p',value:'_quality_480p'},
-        {height:720,label:'720p',value:'_quality_720p'},
-        {height:1080,label:'1080p',value:'_quality_1080p'}
-      ];
       qualitySelect.innerHTML='<option value="">Auto</option>';
-      targets.forEach(function(target){
-        const found=qualities.find(function(item){
-          const match=String(item.label||'').match(/(\d{3,4})p/i);
-          return match && Number(match[1])===target.height;
-        });
+      const seen=new Set();
+      qualities.forEach(function(item){
+        const value=String(item.value||'');
+        const label=String(item.label||'').trim();
+        if(!value || !label || seen.has(value)) return;
+        seen.add(value);
         const option=document.createElement('option');
-        option.value=found?found.value:'__unavailable_'+target.height;
-        option.textContent=target.label+(found?'':' (unavailable)');
-        option.disabled=!found;
+        option.value=value;
+        option.textContent=label;
         qualitySelect.appendChild(option);
       });
       qualitySelect.disabled=false;
       qualitySelect.value=selectedVariant||'';
     }catch(_){
       if(requestId!==qualityRequest) return;
-      qualitySelect.innerHTML='<option value="">Auto</option><option disabled>Qualities unavailable</option>';
+      qualitySelect.innerHTML='<option value="">Auto</option>';
       qualitySelect.disabled=false;
     }
   }
