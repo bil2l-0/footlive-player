@@ -279,6 +279,27 @@ function isSirTvHost(host) {
   return ['tvsiir.co','tvsiiir.co','siiiir.kora-live.app','sirtv.info','siiir.online','sirtv.top']
     .some(root => host === root || host.endsWith('.' + root));
 }
+function fixtureIdFromUrl(value) {
+  try {
+    const u = new URL(value);
+    for (const key of ['match', 'm', 'fixture']) {
+      const id = u.searchParams.get(key);
+      if (id && /^\d+$/.test(id)) return id;
+    }
+  } catch {}
+  return null;
+}
+function findCachedStream(matchUrl) {
+  if (!matchUrl) return null;
+  const exact = streamCache.get(matchUrl);
+  if (exact && exact.streamUrl) return exact;
+  const fixtureId = fixtureIdFromUrl(matchUrl);
+  if (!fixtureId) return null;
+  for (const [savedUrl, saved] of streamCache.entries()) {
+    if (fixtureIdFromUrl(savedUrl) === fixtureId && saved && saved.streamUrl) return saved;
+  }
+  return null;
+}
 function sourceMatchUrl(value, base) {
   try {
     const u = new URL(value, base);
@@ -344,7 +365,7 @@ async function getMatches(day) {
   const cached = matchesCache.get(day);
   if (cached && Date.now() - cached.at < MATCH_CACHE_MS) {
     for (const match of cached.matches) {
-      const known = match.matchUrl ? streamCache.get(match.matchUrl) : null;
+      const known = findCachedStream(match.matchUrl);
       if (known && known.streamUrl && match.status !== 'finished') {
         match.streamUrl = known.streamUrl;
         match.status = 'live';
@@ -502,7 +523,30 @@ const server = http.createServer(async (req, res) => {
       if (!found) {
         return send(res, 404, JSON.stringify({ ok: false, error: 'fixture not found in current schedule cache' }), 'application/json');
       }
-      streamCache.set(matchUrl, { at: Date.now(), streamUrl });
+      const savedAt = Date.now();
+      streamCache.set(matchUrl, { at: savedAt, streamUrl });
+      for (const cached of matchesCache.values()) {
+        for (const match of cached.matches) {
+          if (match.matchUrl === matchUrl || fixtureIdFromUrl(match.matchUrl) === fixtureIdFromUrl(matchUrl)) {
+            if (match.status !== 'finished') {
+              match.streamUrl = streamUrl;
+              match.status = 'live';
+            }
+          }
+        }
+      }
+      // Persist on the running server as well as in the bot's GitHub commit.
+      try {
+        const dataDir = path.join(__dirname, 'data');
+        const streamsFile = path.join(dataDir, 'streams.json');
+        fs.mkdirSync(dataDir, { recursive: true });
+        let savedStreams = {};
+        try { savedStreams = JSON.parse(fs.readFileSync(streamsFile, 'utf8')); } catch {}
+        savedStreams[matchUrl] = { streamUrl, at: savedAt };
+        fs.writeFileSync(streamsFile, JSON.stringify(savedStreams, null, 2) + '\n');
+      } catch (persistError) {
+        console.error('Could not persist SirTV stream:', persistError.message);
+      }
       return send(res, 200, JSON.stringify({ ok: true, saved: true, status: 'live', streamUrl }), 'application/json');
     }
 
