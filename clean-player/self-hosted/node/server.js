@@ -525,41 +525,43 @@ const server = http.createServer(async (req, res) => {
       const streamPath = 'kooora/' + t.id;
       const discovered = new Map();
       const addVariant = (variant, height = 0) => {
-        if (!variant || !/^_[a-z0-9]+_(?:kc|sc|loco|mux|nmx|bg|adx|ttd|tvv|hlv)_(?:uhd|hd|md|sd|\d{3,4}p)$/i.test(variant)) return;
-        const suffix = variant.match(/_(uhd|hd|md|sd|\d{3,4}p)$/i)?.[1]?.toLowerCase() || '';
+        // Accept both edge variants (_hlv_hd) and server-prefixed variants
+        // (_tw_hd / _tw_hlv_hd). The previous allow-list rejected server "tw".
+        if (!variant || !/^_[a-z0-9]+(?:_[a-z0-9]+)*_(?:uhd|hd|md|sd|\\d{3,4}p)$/i.test(variant)) return;
+        const suffix = variant.match(/_(uhd|hd|md|sd|\\d{3,4}p)$/i)?.[1]?.toLowerCase() || '';
         const inferred = suffix === 'uhd' ? 2160 : suffix === 'hd' ? 720 : suffix === 'md' ? 480 : suffix === 'sd' ? 360 : Number.parseInt(suffix, 10) || 0;
         discovered.set(variant, Math.max(height || 0, inferred));
       };
 
-      // Prefer the provider's master playlist: it advertises the real variants
-      // and their resolutions, instead of assuming a fixed list.
-      try {
-        const master = await fetchPlaylist(src, streamPath, '_hlv');
-        if (master && master.startsWith('#EXTM3U') && master.includes('#EXT-X-STREAM-INF')) {
-          const lines = master.split(/\r?\n/);
-          let pendingHeight = 0;
-          for (const line of lines) {
-            if (line.startsWith('#EXT-X-STREAM-INF')) {
-              const resolution = /RESOLUTION=\d+x(\d+)/i.exec(line);
-              pendingHeight = resolution ? Number(resolution[1]) : 0;
-              continue;
+      // Try the server's own master playlist first (for this match server=tw),
+      // then the generic HLV master used by older SirTV pages.
+      for (const masterVariant of ['_' + t.server, '_hlv']) {
+        try {
+          const master = await fetchPlaylist(src, streamPath, masterVariant);
+          if (master && master.startsWith('#EXTM3U') && master.includes('#EXT-X-STREAM-INF')) {
+            const lines = master.split(/\\r?\\n/);
+            let pendingHeight = 0;
+            for (const line of lines) {
+              if (line.startsWith('#EXT-X-STREAM-INF')) {
+                const resolution = /RESOLUTION=\\d+x(\\d+)/i.exec(line);
+                pendingHeight = resolution ? Number(resolution[1]) : 0;
+                continue;
+              }
+              if (!line || line.startsWith('#')) continue;
+              const match = /([a-z0-9]+(?:_[a-z0-9]+)*_(?:uhd|hd|md|sd|\\d{3,4}p))/i.exec(line);
+              if (match) addVariant('_' + match[1], pendingHeight);
+              pendingHeight = 0;
             }
-            if (!line || line.startsWith('#')) continue;
-            const match = /([a-z0-9]+_(?:kc|sc|loco|mux|nmx|bg|adx|ttd|tvv|hlv)_(?:uhd|hd|md|sd|\d{3,4}p))/i.exec(line);
-            if (match) addVariant('_' + match[1], pendingHeight);
-            pendingHeight = 0;
           }
-        }
-      } catch (_) {}
+        } catch (_) {}
+      }
 
-      // Keep compatibility with SirTV servers that expose variants directly.
-      for (const variant of [
-        '_hlv_uhd', '_hlv_hd', '_hlv_md', '_hlv_sd',
-        '_hlv_1080p', '_hlv_720p', '_hlv_540p', '_hlv_480p',
-        '_hlv_360p', '_hlv_240p', '_' + t.server + '_uhd',
-        '_' + t.server + '_hd', '_' + t.server + '_md',
-        '_' + t.server + '_sd', '_' + t.server
-      ]) addVariant(variant);
+      // Probe the known quality suffixes on both generic and match-specific servers.
+      const suffixes = ['uhd', '1080p', '720p', 'hd', '540p', '480p', 'md', '360p', 'sd', '240p'];
+      for (const prefix of ['_hlv', '_' + t.server]) {
+        for (const suffix of suffixes) addVariant(prefix + '_' + suffix);
+      }
+      addVariant('_' + t.server);
 
       const available = [];
       for (const [variant, height] of discovered) {
@@ -603,7 +605,7 @@ const server = http.createServer(async (req, res) => {
         let idx = 0;
         body = body.split('\n').map((line) => {
           if (!line || line.startsWith('#')) return line;
-          const vm = /([A-Za-z0-9]+_(?:kc|sc|loco|mux|nmx|bg|adx|ttd|tvv|hlv)_(?:hd|sd|uhd|md|360p|240p))/.exec(line);
+          const vm = /([A-Za-z0-9]+(?:_[A-Za-z0-9]+)*_(?:uhd|hd|md|sd|\\d{3,4}p))/.exec(line);
           const v = vm ? '_' + vm[1] : usedVariant;
           idx++;
           return `/api/live.m3u8?u=${encodeURIComponent(src)}&v=${encodeURIComponent(v)}&n=${idx}`;
