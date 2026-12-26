@@ -238,6 +238,30 @@ footer b{color:#6b7691;font-weight:700}
   const tomorrowTab=document.getElementById('tomorrowTab');
   let activeDay='today';
   let matchesRequest=0;
+  let routeMatchId=readMatchIdFromPath();
+  let routeMatchOpened='';
+  function readMatchIdFromPath(){
+    const match=location.pathname.match(/^\/match\/(m-\d+)\/?$/i);
+    return match?match[1].toLowerCase():'';
+  }
+  function navigateToMatch(match){
+    if(!match || !/^m-\d+$/i.test(String(match.id||''))) return;
+    const target='/match/'+String(match.id).toLowerCase();
+    if(location.pathname!==target) history.pushState({matchId:match.id},'',target);
+    routeMatchId=String(match.id).toLowerCase();
+    routeMatchOpened=routeMatchId;
+  }
+  function restoreRouteMatch(items){
+    if(!routeMatchId || routeMatchOpened===routeMatchId) return false;
+    const match=(items||[]).find(item=>String(item.id||'').toLowerCase()===routeMatchId);
+    if(!match) return false;
+    routeMatchOpened=routeMatchId;
+    const card=[...matchesList.querySelectorAll('.match-card')].find(el=>el.getAttribute('aria-label')===match.home+' ضد '+match.away);
+    const hint=card?card.querySelector('.match-hint'):null;
+    if(card && hint) openMatch(match,card,hint);
+    else openMatch(match,{disabled:false},{textContent:''});
+    return true;
+  }
 
   function effectiveMatchStatus(match){
     if(match && match.status==='finished') return 'finished';
@@ -285,7 +309,7 @@ footer b{color:#6b7691;font-weight:700}
       center.append(time,state);
       const hint=document.createElement('span');hint.className='match-hint';hint.textContent='اضغط لفتح المباراة';
       card.append(home,center,away,hint);
-      card.addEventListener('click',function(){openMatch(match,card,hint);});
+      card.addEventListener('click',function(){navigateToMatch(match);openMatch(match,card,hint);});
       matchesList.appendChild(card);
     });
   }
@@ -299,6 +323,17 @@ footer b{color:#6b7691;font-weight:700}
       if(requestId===matchesRequest&&activeDay===day){
         renderMatches(data.matches||[]);
         matchesMeta.textContent=(data.matches||[]).length+' مباراة · تحديث كل 20 ثانية والبحث عن البث تلقائياً';
+        if(routeMatchId && routeMatchOpened!==routeMatchId){
+          const found=restoreRouteMatch(data.matches||[]);
+          if(!found && day==='today'){
+            activeDay='tomorrow';
+            todayTab.classList.remove('active');
+            tomorrowTab.classList.add('active');
+            loadMatches('tomorrow',false);
+          }else if(!found && day==='tomorrow'){
+            matchesMeta.textContent='لم يتم العثور على المباراة المطلوبة في جدول اليوم أو الغد.';
+          }
+        }
       }
     }catch(error){
       if(requestId===matchesRequest&&activeDay===day&&!quiet){
@@ -351,6 +386,12 @@ footer b{color:#6b7691;font-weight:700}
   }
   todayTab.addEventListener('click',function(){setDay('today');});
   tomorrowTab.addEventListener('click',function(){setDay('tomorrow');});
+  window.addEventListener('popstate',function(){
+    routeMatchId=readMatchIdFromPath();
+    routeMatchOpened='';
+    if(!routeMatchId) return;
+    loadMatches(activeDay,false);
+  });
   loadMatches('today',false);
   setInterval(function(){loadMatches(activeDay,true);},20000);
 
