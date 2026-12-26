@@ -728,7 +728,9 @@ const server = http.createServer(async (req, res) => {
     if (u.pathname === '/api/live.m3u8') {
       const src = u.searchParams.get('u');
       if (!src) return send(res, 400, '# missing u');
-      if (/\.m3u8(?:$|\?)/i.test(src)) {
+      let externalSource = false;
+      try { externalSource = new URL(src).hostname.toLowerCase() === 'cdn.live.easybroadcast.io'; } catch {}
+      if (externalSource) {
         const external = validateExternalHlsUrl(src);
         const upstream = await fetch(external, {
           redirect: 'follow',
