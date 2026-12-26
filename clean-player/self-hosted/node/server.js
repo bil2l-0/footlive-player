@@ -51,27 +51,73 @@ function validatePlayerUrl(raw) {
   return parsed.toString();
 }
 
+async function fetchPlayerPage(playerUrl) {
+  const origin = new URL(playerUrl).origin;
+  const response = await fetch(playerUrl, {
+    method: 'GET',
+    redirect: 'follow',
+    signal: AbortSignal.timeout(18000),
+    headers: {
+      'User-Agent': UA,
+      Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      'Accept-Language': 'ar,en-US;q=0.9,en;q=0.8',
+      Referer: origin + '/'
+    }
+  });
+  const body = await response.text();
+  return { status: response.status, body, finalUrl: response.url };
+}
+
+function extractStreamPath(html) {
+  const source = String(html || '')
+    .replace(/\\\\\\//g, '/')
+    .replace(/\\u002f/gi, '/')
+    .replace(/&amp;/gi, '&')
+    .replace(/&#x2f;/gi, '/');
+  const patterns = [
+    /\\bdata-path\\s*=\\s*(?:"([^"]+)"|'([^']+)'|([^\\s>]+))/i,
+    /\\bdata-mobile-path\\s*=\\s*(?:"([^"]+)"|'([^']+)'|([^\\s>]+))/i,
+    /["'](?:data-path|data-mobile-path)["']\\s*:\\s*["']([^"']+)["']/i,
+    /\\b(?:streamPath|videoPath|sourcePath)\\s*[:=]\\s*["']([^"']+)["']/i
+  ];
+  for (const pattern of patterns) {
+    const match = pattern.exec(source);
+    const value = match && (match[1] || match[2] || match[3]);
+    if (!value) continue;
+    const normalized = value.replace(/\\\\\\//g, '/').trim().replace(/^\\/+/, '');
+    const parts = normalized.split('/').filter(Boolean);
+    const id = parts[parts.length - 1] || '';
+    if (!/^\\d+$/.test(id)) continue;
+    const server = parts.length >= 3 ? parts[parts.length - 2] : 'hlv';
+    return { id, server };
+  }
+  return null;
+}
+
 async function resolveTarget(playerUrl) {
   playerUrl = validatePlayerUrl(playerUrl);
   const c = pageCache.get(playerUrl);
   if (c && Date.now() - c.at < 15 * 60 * 1000) return c;
 
   let lastErr;
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      const r = await get(playerUrl, { 'User-Agent': UA, Accept: 'text/html,application/xhtml+xml' });
-      if (r.status !== 200) throw new Error('page HTTP ' + r.status);
-      const m = /data-path="([^"]+)"/.exec(r.body) || /data-mobile-path="([^"]+)"/.exec(r.body);
-      if (!m) throw new Error('stream path not found in player page');
-      const parts = m[1].split('/').filter(Boolean);   // kooora / tw / <id>
-      const id = parts[parts.length - 1];
-      const server = parts.length >= 3 ? parts[parts.length - 2] : 'hlv';
-      const out = { id, server, at: Date.now() };
+      // Use fetch with redirect: 'follow'. The old https.get helper did not
+      // follow redirects, so a redirected SirTV player page was parsed as an
+      // empty response and its stream path could never be discovered.
+      const r = await fetchPlayerPage(playerUrl);
+      if (r.status !== 200) throw new Error('player page HTTP ' + r.status);
+      const target = extractStreamPath(r.body);
+      if (!target) throw new Error('stream path not found in player page');
+      const out = { ...target, at: Date.now() };
       pageCache.set(playerUrl, out);
       return out;
-    } catch (e) { lastErr = e; await sleep(700); }
+    } catch (e) {
+      lastErr = e;
+      if (attempt < 2) await sleep(700 * (attempt + 1));
+    }
   }
-  throw lastErr;
+  throw lastErr || new Error('could not resolve SirTV player page');
 }
 
 function edgeOrder() {
