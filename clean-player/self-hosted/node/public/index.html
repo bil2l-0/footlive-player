@@ -44,6 +44,12 @@ header p{font-size:11.5px;color:var(--dim);margin-top:2px}
 #vid{width:100%;height:100%;display:block;background:#000;object-fit:contain}
 .stage::after{content:'';position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 90px rgba(0,0,0,.55);border-radius:18px}
 
+/* FootLive overlay: masks the original in-stream channel watermark */
+.brand-mask{position:absolute;z-index:8;display:block;overflow:hidden;
+  background:transparent;border:0;border-radius:0;box-shadow:none;
+  backdrop-filter:none;-webkit-backdrop-filter:none;pointer-events:none}
+.brand-mask img{display:block;width:100%;height:100%;object-fit:contain;object-position:center}
+
 
 .overlay{position:absolute;inset:0;display:grid;place-items:center;background:radial-gradient(circle at 50% 45%,rgba(7,9,15,.35),rgba(7,9,15,.88));z-index:5;transition:opacity .25s}
 .overlay.hide{opacity:0;pointer-events:none}
@@ -196,6 +202,7 @@ body.embed-mode .badge{top:max(10px,env(safe-area-inset-top))}
     <div class="stage no-source">
       <div class="badge off" id="liveBadge"><i></i> LIVE</div>
       <video id="vid" playsinline webkit-playsinline preload="auto"></video>
+      <div class="brand-mask" aria-hidden="true"><img src="/assets/footlive-logo.png" alt=""></div>
       <div class="overlay" id="ov">
         <div class="loadbox" id="loadbox">
           <button class="bigplay" id="bigplay" style="display:none" aria-label="Play">
@@ -422,6 +429,31 @@ body.embed-mode .badge{top:max(10px,env(safe-area-inset-top))}
 
   // Start on the match schedule; load a stream only after a match is selected or a URL is entered.
   urlIn.value='';
+
+  // Keep the FootLive cover aligned with the actual video picture, not the browser window.
+  // This also handles fullscreen, resize and portrait/landscape rotation.
+  const brandMask=document.querySelector('.brand-mask');
+  function positionBrandMask(){
+    if(!brandMask || !stage) return;
+    const sw=stage.clientWidth, sh=stage.clientHeight;
+    const vw=vid.videoWidth || 16, vh=vid.videoHeight || 9;
+    if(!sw || !sh) return;
+    const scale=Math.min(sw/vw,sh/vh);
+    const pictureW=vw*scale, pictureH=vh*scale;
+    const offsetX=(sw-pictureW)/2, offsetY=(sh-pictureH)/2;
+    // Fine adjustment: keep the logo close to SirTV's original position.
+    const maskW=pictureW*.17, maskH=pictureH*.07;
+    brandMask.style.left=(offsetX+pictureW-maskW-pictureW*.045)+'px';
+    brandMask.style.top=(offsetY+pictureH*.06)+'px';
+    brandMask.style.width=maskW+'px';
+    brandMask.style.height=maskH+'px';
+  }
+  if(window.ResizeObserver){ new ResizeObserver(positionBrandMask).observe(stage); }
+  window.addEventListener('resize',positionBrandMask);
+  window.addEventListener('orientationchange',function(){setTimeout(positionBrandMask,120);});
+  document.addEventListener('fullscreenchange',positionBrandMask);
+  vid.addEventListener('loadedmetadata',positionBrandMask);
+  positionBrandMask();
 
   let hls=null;
   let currentSource='';
