@@ -46,10 +46,11 @@ header p{font-size:11.5px;color:var(--dim);margin-top:2px}
 
 /* FootLive overlay: masks the original in-stream channel watermark */
 .brand-mask{position:absolute;z-index:8;top:clamp(7px,3.8%,26px);right:clamp(7px,3.8%,30px);
-  width:clamp(145px,13vw,185px);height:auto;display:block;overflow:visible;
-  background:transparent;border:0;border-radius:0;box-shadow:none;pointer-events:none}
-.brand-mask img{display:block;width:100%;height:auto;object-fit:contain;object-position:center}
-@media(max-width:600px){.brand-mask{top:3%;right:2.5%;width:clamp(120px,30vw,155px)}}
+  width:clamp(150px,15.2vw,210px);height:clamp(48px,4.95vw,68px);
+  display:block;overflow:hidden;background:transparent;border:0;border-radius:0;
+  box-shadow:none;pointer-events:none}
+.brand-mask img{display:block;width:100%;height:100%;object-fit:fill;object-position:center}
+@media(max-width:600px){.brand-mask{top:3%;right:2.5%;width:clamp(112px,30vw,150px);height:clamp(36px,9.7vw,48px)}}
 
 
 .overlay{position:absolute;inset:0;display:grid;place-items:center;background:radial-gradient(circle at 50% 45%,rgba(7,9,15,.35),rgba(7,9,15,.88));z-index:5;transition:opacity .25s}
