@@ -190,7 +190,7 @@ footer b{color:#6b7691;font-weight:700}
       <button id="playPauseBtn" type="button">▶ تشغيل</button>
       <button id="muteBtn" type="button">🔊 كتم الصوت</button>
       <label>الصوت <input id="volumeRange" type="range" min="0" max="1" step="0.05" value="1"></label>
-      <label>الجودة <select id="qualitySelect"><option value="">Auto</option></select></label>
+      <label>الجودة <select id="qualitySelect"><option value="" selected disabled>اختر الجودة</option></select></label>
       <button id="controlFsBtn" type="button">⛶ ملء الشاشة</button>
     </div>
     <div class="ctrls">
@@ -380,7 +380,12 @@ footer b{color:#6b7691;font-weight:700}
     }
 
     currentSource=src;
-    const api='/api/live.m3u8?u='+encodeURIComponent(src)+(selectedVariant?'&v='+encodeURIComponent(selectedVariant):'');
+    if(!selectedVariant){
+      showLoad('اختر الجودة يدوياً من القائمة لبدء البث…');
+      spin.style.display='none';
+      return;
+    }
+    const api='/api/live.m3u8?u='+encodeURIComponent(src)+'&v='+encodeURIComponent(selectedVariant);
 
     if(Hls.isSupported()){
       hls=new Hls({
@@ -440,19 +445,46 @@ footer b{color:#6b7691;font-weight:700}
   vid.addEventListener('pause',updatePlayButton);
   muteBtn.addEventListener('click',function(){ vid.muted=!vid.muted; muteBtn.textContent=vid.muted?'🔇 إلغاء الكتم':'🔊 كتم الصوت'; });
   volumeRange.addEventListener('input',function(){ vid.volume=Number(volumeRange.value); if(vid.volume>0) vid.muted=false; muteBtn.textContent=vid.muted?'🔇 إلغاء الكتم':'🔊 كتم الصوت'; });
+  let qualityRequest=0;
   async function loadQualities(src){
-    qualitySelect.innerHTML='<option value="">Auto</option>';
+    const requestId=++qualityRequest;
+    qualitySelect.innerHTML='<option value="" selected disabled>جارٍ جلب الجودات…</option>';
+    qualitySelect.disabled=true;
     try{
-      const response=await fetch('/api/qualities?u='+encodeURIComponent(src));
+      const response=await fetch('/api/qualities?u='+encodeURIComponent(src),{cache:'no-store'});
       const data=await response.json();
-      if(!data.ok || !Array.isArray(data.qualities)) return;
+      if(requestId!==qualityRequest) return;
+      qualitySelect.innerHTML='';
+      const placeholder=document.createElement('option');
+      placeholder.value='';
+      placeholder.disabled=true;
+      placeholder.selected=true;
+      placeholder.textContent='اختر الجودة';
+      qualitySelect.appendChild(placeholder);
+      if(!response.ok || !data.ok || !Array.isArray(data.qualities) || !data.qualities.length){
+        placeholder.textContent='لا توجد جودات متاحة';
+        qualitySelect.disabled=true;
+        statusTxt.textContent='لم يتم العثور على جودات بث متاحة لهذه المباراة.';
+        spin.style.display='none';
+        return;
+      }
       data.qualities.forEach(function(item){
         const option=document.createElement('option');
-        option.value=item.value; option.textContent=item.label;
+        option.value=item.value;
+        option.textContent=item.label;
         qualitySelect.appendChild(option);
       });
-      qualitySelect.value=selectedVariant;
-    }catch(_){}
+      qualitySelect.disabled=false;
+      qualitySelect.value='';
+      statusTxt.textContent='تم العثور على '+data.qualities.length+' جودة. اختر واحدة لبدء البث.';
+      spin.style.display='none';
+    }catch(_){
+      if(requestId!==qualityRequest) return;
+      qualitySelect.innerHTML='<option value="" selected disabled>تعذر جلب الجودات</option>';
+      qualitySelect.disabled=true;
+      statusTxt.textContent='تعذر جلب جودات البث. أعد اختيار المباراة للمحاولة مجدداً.';
+      spin.style.display='none';
+    }
   }
   qualitySelect.addEventListener('change',function(){
     selectedVariant=qualitySelect.value;
@@ -469,7 +501,7 @@ footer b{color:#6b7691;font-weight:700}
   vid.addEventListener('play',function(){ hideOv(); });
   vid.addEventListener('pause',function(){});
   goBtn.addEventListener('click',function(){ selectedVariant=''; load(urlIn.value); loadQualities(urlIn.value.trim()); });
-  urlIn.addEventListener('keydown',function(e){ if(e.key==='Enter'){ urlIn.blur(); load(urlIn.value); } });
+  urlIn.addEventListener('keydown',function(e){ if(e.key==='Enter'){ urlIn.blur(); selectedVariant=''; qualitySelect.value=''; load(urlIn.value); loadQualities(urlIn.value.trim()); } });
   fsBtn.addEventListener('click',function(){
     const el=document.querySelector('.stage');
     if(document.fullscreenElement){ document.exitFullscreen(); }
