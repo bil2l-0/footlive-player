@@ -567,7 +567,16 @@ const server = http.createServer(async (req, res) => {
       if (!botAuthorized(req)) return send(res, 401, JSON.stringify({ ok: false, error: 'unauthorized' }), 'application/json');
       const [today, tomorrow] = await Promise.all([getMatches('today'), getMatches('tomorrow')]);
       const matches = [...today.matches, ...tomorrow.matches]
-        .filter(match => match.matchUrl && !match.streamUrl && match.status !== 'finished')
+        .filter(match => {
+          if (!match.matchUrl || match.status === 'finished') return false;
+          // Re-check saved player URLs periodically: SirTV can rotate player
+          // keys or move a fixture to a replacement player without changing
+          // the fixture page URL. The previous condition skipped every match
+          // that already had a saved URL, so stale links were never refreshed.
+          const saved = findCachedStream(match.matchUrl);
+          const lastCheckedAt = saved && Number(saved.at) ? Number(saved.at) : 0;
+          return !match.streamUrl || Date.now() - lastCheckedAt >= 10 * 60 * 1000;
+        })
         .map(match => ({
           id: match.id, home: match.home, away: match.away,
           homeLogo: match.homeLogo, awayLogo: match.awayLogo,
