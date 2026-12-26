@@ -46,8 +46,8 @@ header p{font-size:11.5px;color:var(--dim);margin-top:2px}
 
 /* FootLive overlay: masks the original in-stream channel watermark */
 .brand-mask{position:absolute;z-index:8;display:block;overflow:hidden;
-  background:rgba(0,0,0,.72);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);
-  border:0;border-radius:5px;box-shadow:none;pointer-events:none}
+  background:transparent;border:0;border-radius:0;box-shadow:none;
+  backdrop-filter:none;-webkit-backdrop-filter:none;pointer-events:none}
 .brand-mask img{display:block;width:100%;height:100%;object-fit:contain;object-position:center}
 
 
@@ -421,9 +421,10 @@ footer b{color:#6b7691;font-weight:700}
     const scale=Math.min(sw/vw,sh/vh);
     const pictureW=vw*scale, pictureH=vh*scale;
     const offsetX=(sw-pictureW)/2, offsetY=(sh-pictureH)/2;
-    const maskW=pictureW*.14, maskH=pictureH*.062;
-    brandMask.style.left=(offsetX+pictureW-maskW-pictureW*.04)+'px';
-    brandMask.style.top=(offsetY+pictureH*.055)+'px';
+    // Slightly larger, shifted left and down to fully cover the purple SirTV mark.
+    const maskW=pictureW*.18, maskH=pictureH*.08;
+    brandMask.style.left=(offsetX+pictureW-maskW-pictureW*.075)+'px';
+    brandMask.style.top=(offsetY+pictureH*.075)+'px';
     brandMask.style.width=maskW+'px';
     brandMask.style.height=maskH+'px';
   }
