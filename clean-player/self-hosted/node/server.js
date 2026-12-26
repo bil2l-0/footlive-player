@@ -474,12 +474,12 @@ const server = http.createServer(async (req, res) => {
       const streamUrl = validatePlayerUrl(body.streamUrl);
       const player = new URL(streamUrl);
       const playerMatch = player.searchParams.get('match') || player.searchParams.get('m') || '';
-      if (!/^\\d+$/.test(playerMatch) || !player.searchParams.get('key')) {
+      if (!/^\d+$/.test(playerMatch) || !player.searchParams.get('key')) {
         return send(res, 422, JSON.stringify({ ok: false, error: 'player URL is missing match/key' }), 'application/json');
       }
       const matchQuery = new URL(matchUrl).searchParams;
       const sourceMatch = matchQuery.get('match') || matchQuery.get('m') || matchQuery.get('fixture') || '';
-      if (sourceMatch && /^\\d+$/.test(sourceMatch) && sourceMatch !== playerMatch) {
+      if (sourceMatch && /^\d+$/.test(sourceMatch) && sourceMatch !== playerMatch) {
         return send(res, 422, JSON.stringify({ ok: false, error: 'player match ID does not match fixture URL' }), 'application/json');
       }
 
