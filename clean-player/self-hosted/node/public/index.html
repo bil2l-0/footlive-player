@@ -547,7 +547,8 @@ footer b{color:#6b7691;font-weight:700}
   }
   async function loadQualities(src){
     const requestId=++qualityRequest;
-    setQualityNote('Checking qualities…');
+    qualitySelect.innerHTML='<option value="">Auto</option>';
+    qualitySelect.disabled=false;
     try{
       const response=await fetch('/api/qualities?u='+encodeURIComponent(src),{cache:'no-store'});
       const data=await response.json();
@@ -565,7 +566,7 @@ footer b{color:#6b7691;font-weight:700}
         option.textContent=label;
         qualitySelect.appendChild(option);
       });
-      if(!seen.size) setQualityNote('No other qualities found');
+      if(!seen.size) qualitySelect.innerHTML='<option value="">Auto</option>';
       qualitySelect.value=selectedVariant||'';
     }catch(_){
       if(requestId!==qualityRequest) return;
