@@ -501,6 +501,22 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, JSON.stringify({ ok: true, count: matches.length, matches }), 'application/json; charset=utf-8');
     }
 
+    if (u.pathname === '/api/bot/ready-streams' && req.method === 'GET') {
+      if (!botAuthorized(req)) return send(res, 401, JSON.stringify({ ok: false, error: 'unauthorized' }), 'application/json');
+      const [today, tomorrow] = await Promise.all([getMatches('today'), getMatches('tomorrow')]);
+      const matches = [...today.matches, ...tomorrow.matches]
+        .filter(match => match.streamUrl && match.status !== 'finished' && /^m-\d+$/i.test(match.id || ''))
+        .map(match => ({
+          id: match.id,
+          home: match.home,
+          away: match.away,
+          startsAt: match.startsAt,
+          status: match.status,
+          embedUrl: 'https://clean-player.enzonic.dev/embed/' + match.id
+        }));
+      return send(res, 200, JSON.stringify({ ok: true, count: matches.length, matches }), 'application/json; charset=utf-8');
+    }
+
     if (u.pathname === '/api/bot/save-stream' && req.method === 'POST') {
       if (!botAuthorized(req)) return send(res, 401, JSON.stringify({ ok: false, error: 'unauthorized' }), 'application/json');
       const body = await readJsonBody(req);
