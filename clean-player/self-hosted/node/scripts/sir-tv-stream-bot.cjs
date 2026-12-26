@@ -1,10 +1,21 @@
 'use strict';
 
+const fs = require('fs');
+const path = require('path');
 const puppeteer = require('puppeteer');
 
 const BASE_URL = (process.env.CLEAN_PLAYER_URL || 'https://clean-player.enzonic.dev').replace(/\/+$/, '');
 const TOKEN = process.env.CLEAN_PLAYER_BOT_TOKEN;
 const UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+const STREAMS_FILE = path.join(__dirname, '..', 'data', 'streams.json');
+
+function saveLocalStream(matchUrl, streamUrl) {
+  let saved = {};
+  try { saved = JSON.parse(fs.readFileSync(STREAMS_FILE, 'utf8')); } catch {}
+  saved[matchUrl] = { streamUrl, at: Date.now() };
+  fs.mkdirSync(path.dirname(STREAMS_FILE), { recursive: true });
+  fs.writeFileSync(STREAMS_FILE, JSON.stringify(saved, null, 2) + '\n');
+}
 
 function isPlayerUrl(value) {
   try {
@@ -195,6 +206,7 @@ async function main() {
           body: JSON.stringify({ matchUrl: match.matchUrl, streamUrl: playerUrl })
         });
 
+        saveLocalStream(match.matchUrl, playerUrl);
         console.log('Saved:', label, '| status:', saved.status, '|', playerUrl);
       } catch (error) {
         console.error('Failed:', label, '-', error.message);
