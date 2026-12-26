@@ -1,9 +1,11 @@
 'use strict';
 
+const fs = require('fs');
+const path = require('path');
 const puppeteer = require('puppeteer');
 
 const BASE_URL = (process.env.CLEAN_PLAYER_URL || 'https://clean-player.enzonic.dev').replace(/\/+$/, '');
-const TOKEN = process.env.CLEAN_PLAYER_BOT_TOKEN;
+const STREAMS_FILE = path.join(__dirname, '..', 'data', 'streams.json');
 const UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const LISTS = [
   'https://tvsiiir.co/today-matches/',
@@ -72,17 +74,25 @@ function isHard(value, base) {
     return u.protocol === 'https:' && allowed && /^\/hard\/[a-z0-9_-]+\.html$/i.test(u.pathname);
   } catch { return false; }
 }
-async function api(path, options = {}) {
-  const r = await fetch(BASE_URL + path, {
-    ...options,
-    headers: { Authorization: 'Bearer ' + TOKEN, Accept: 'application/json', 'Content-Type': 'application/json', ...(options.headers || {}) },
+async function getPublicMatches(day) {
+  const r = await fetch(BASE_URL + '/api/matches?day=' + encodeURIComponent(day), {
+    headers: { Accept: 'application/json' },
     signal: AbortSignal.timeout(45000)
   });
   const raw = await r.text();
   let data;
-  try { data = JSON.parse(raw); } catch { throw new Error('API non-JSON response (' + r.status + ')'); }
-  if (!r.ok) throw new Error('API ' + r.status + ': ' + (data.error || 'request failed'));
-  return data;
+  try { data = JSON.parse(raw); } catch { throw new Error('Matches API non-JSON response (' + r.status + ')'); }
+  if (!r.ok || !Array.isArray(data.matches)) throw new Error('Matches API ' + r.status + ': ' + (data.error || 'invalid response'));
+  return data.matches;
+}
+function loadSavedStreams() {
+  try { return JSON.parse(fs.readFileSync(STREAMS_FILE, 'utf8')); } catch { return {}; }
+}
+function saveLocalStream(matchUrl, streamUrl) {
+  const saved = loadSavedStreams();
+  saved[matchUrl] = { streamUrl, at: Date.now() };
+  fs.mkdirSync(path.dirname(STREAMS_FILE), { recursive: true });
+  fs.writeFileSync(STREAMS_FILE, JSON.stringify(saved, null, 2) + '\n');
 }
 
 // Old SirTV matching: compare both team badges first, then normalized team names.
@@ -200,9 +210,9 @@ async function scrapeOne(browser, match) {
   } finally { await page.close().catch(()=>{}); }
 }
 async function main() {
-  if(!TOKEN) throw new Error('Missing CLEAN_PLAYER_BOT_TOKEN secret.');
-  const result=await api('/api/bot/stream-candidates');
-  const matches=result.matches||[];
+  const [today, tomorrow] = await Promise.all([getPublicMatches('today'), getPublicMatches('tomorrow')]);
+  const savedStreams = loadSavedStreams();
+  const matches = [...today, ...tomorrow].filter(match => match.matchUrl && !match.streamUrl && match.status !== 'finished' && !savedStreams[match.matchUrl]);
   console.log('Legacy fallback candidates:',matches.length);
   if(!matches.length) return;
   const browser=await puppeteer.launch({headless:true,args:['--no-sandbox','--disable-setuid-sandbox','--disable-dev-shm-usage']});
@@ -215,8 +225,8 @@ async function main() {
         const playerId=new URL(streamUrl).searchParams.get('match');
         const fixtureId=new URL(match.matchUrl).searchParams.get('match')||new URL(match.matchUrl).searchParams.get('m')||new URL(match.matchUrl).searchParams.get('fixture');
         if(fixtureId && playerId!==fixtureId){console.log('Rejected: fixture/player ID mismatch.');continue;}
-        const saved=await api('/api/bot/save-stream',{method:'POST',body:JSON.stringify({matchUrl:match.matchUrl,streamUrl})});
-        console.log('Legacy fallback saved:',match.id,'status:',saved.status);
+        saveLocalStream(match.matchUrl, streamUrl);
+        console.log('Legacy fallback saved locally:',match.id);
       }catch(e){console.error('Legacy fallback failed for',match.id,':',e.message);}
     }
   } finally { await browser.close(); }
