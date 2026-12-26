@@ -240,6 +240,7 @@ footer b{color:#6b7691;font-weight:700}
   let matchesRequest=0;
   let routeMatchId=readMatchIdFromPath();
   let routeMatchOpened='';
+  let routeCheckedDays=new Set();
   function readMatchIdFromPath(){
     const match=location.pathname.match(/^\/match\/(m-\d+)\/?$/i);
     return match?match[1].toLowerCase():'';
@@ -324,17 +325,16 @@ footer b{color:#6b7691;font-weight:700}
         renderMatches(data.matches||[]);
         matchesMeta.textContent=(data.matches||[]).length+' مباراة · تحديث كل 20 ثانية والبحث عن البث تلقائياً';
         if(routeMatchId && routeMatchOpened!==routeMatchId){
+          routeCheckedDays.add(day);
           const found=restoreRouteMatch(data.matches||[]);
-          if(!found && day==='today'){
-            activeDay='tomorrow';
-            todayTab.classList.remove('active');
-            tomorrowTab.classList.add('active');
-            loadMatches('tomorrow',false);
-          }else if(!found && day==='tomorrow'){
-            activeDay='today';
-            tomorrowTab.classList.remove('active');
-            todayTab.classList.add('active');
-            loadMatches('today',false);
+          if(!found && routeCheckedDays.size<2){
+            const otherDay=day==='today'?'tomorrow':'today';
+            activeDay=otherDay;
+            todayTab.classList.toggle('active',otherDay==='today');
+            tomorrowTab.classList.toggle('active',otherDay==='tomorrow');
+            loadMatches(otherDay,false);
+          }else if(!found){
+            matchesMeta.textContent='لم يتم العثور على المباراة المطلوبة في جدول اليوم أو الغد.';
           }
         }
       }
@@ -392,6 +392,7 @@ footer b{color:#6b7691;font-weight:700}
   window.addEventListener('popstate',function(){
     routeMatchId=readMatchIdFromPath();
     routeMatchOpened='';
+    routeCheckedDays=new Set();
     if(!routeMatchId) return;
     loadMatches(activeDay,false);
   });
