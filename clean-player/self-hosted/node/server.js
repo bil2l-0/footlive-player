@@ -50,6 +50,19 @@ function validatePlayerUrl(raw) {
   }
   return parsed.toString();
 }
+function validateExternalHlsUrl(raw) {
+  let parsed;
+  try { parsed = new URL(raw); } catch { throw new Error('رابط HLS غير صالح'); }
+  if (parsed.protocol !== 'https:' || parsed.hostname.toLowerCase() !== 'cdn.live.easybroadcast.io' ||
+      !/^\/abr_corp\/[a-z0-9_-]+\/(?:[^/]+\.m3u8|[^/]+)$/i.test(parsed.pathname)) {
+    throw new Error('مصدر HLS الخارجي غير مسموح');
+  }
+  return parsed.toString();
+}
+function validateStreamUrl(raw) {
+  try { return validatePlayerUrl(raw); } catch {}
+  return validateExternalHlsUrl(raw);
+}
 
 async function resolveTarget(playerUrl) {
   playerUrl = validatePlayerUrl(playerUrl);
@@ -184,7 +197,7 @@ function loadSavedStreams() {
     for (const [matchUrl, item] of Object.entries(saved || {})) {
       try {
         const validMatchUrl = sourceMatchUrl(matchUrl, 'https://tvsiiir.co/');
-        const streamUrl = validatePlayerUrl(item && item.streamUrl);
+        const streamUrl = validateStreamUrl(item && item.streamUrl);
         if (validMatchUrl && streamUrl) {
           streamCache.set(validMatchUrl, { at: Number(item.at) || Date.now(), streamUrl });
         }
@@ -715,6 +728,34 @@ const server = http.createServer(async (req, res) => {
     if (u.pathname === '/api/live.m3u8') {
       const src = u.searchParams.get('u');
       if (!src) return send(res, 400, '# missing u');
+      if (/\.m3u8(?:$|\?)/i.test(src)) {
+        const external = validateExternalHlsUrl(src);
+        const upstream = await fetch(external, {
+          redirect: 'follow',
+          signal: AbortSignal.timeout(20000),
+          headers: { 'User-Agent': UA, 'Referer': 'https://n2.sirtv.info/', 'Origin': 'https://n2.sirtv.info', 'Accept': '*/*' }
+        });
+        if (!upstream.ok) return send(res, upstream.status, '# upstream HLS HTTP ' + upstream.status, 'application/vnd.apple.mpegurl');
+        const finalUrl = validateExternalHlsUrl(upstream.url);
+        const contentType = upstream.headers.get('content-type') || '';
+        const isPlaylist = /\.m3u8(?:$|\?)/i.test(finalUrl) || /mpegurl/i.test(contentType);
+        if (isPlaylist) {
+          let playlist = await upstream.text();
+          const proxy = value => '/api/live.m3u8?u=' + encodeURIComponent(new URL(value, finalUrl).href);
+          playlist = playlist.split(/\r?\n/).map(line => {
+            if (!line) return line;
+            if (line.startsWith('#')) return line.replace(/URI="([^"]+)"/g, (_, value) => 'URI="' + proxy(value) + '"');
+            return proxy(line.trim());
+          }).join('\n');
+          return send(res, 200, playlist, 'application/vnd.apple.mpegurl', { 'Access-Control-Allow-Origin': '*' });
+        }
+        const bytes = Buffer.from(await upstream.arrayBuffer());
+        return send(res, 200, bytes, contentType || 'application/octet-stream', {
+          'Access-Control-Allow-Origin': '*',
+          'Cache-Control': 'no-store',
+          'Accept-Ranges': 'bytes'
+        });
+      }
       const t = await resolveTarget(src);
 
       // candidate variants, in order of preference
