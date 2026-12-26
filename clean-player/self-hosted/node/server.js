@@ -381,7 +381,7 @@ async function getMatches(day) {
       if (!cards.length && /AY_Match/i.test(html)) throw new Error('SirTV match cards could not be parsed');
       cards.sort((a,b) => new Date(a.startsAt) - new Date(b.startsAt));
       for (const match of cards) {
-        const known = match.matchUrl ? streamCache.get(match.matchUrl) : null;
+        const known = findCachedStream(match.matchUrl);
         if (known && known.streamUrl && match.status !== 'finished') {
           match.streamUrl = known.streamUrl;
           match.status = 'live';
