@@ -615,10 +615,24 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (u.pathname === '/api/info') {
-      const src = u.searchParams.get('u');
-      if (!src) return send(res, 400, '{"ok":false,"error":"missing u"}', 'application/json');
-      const t = await resolveTarget(src);
-      return send(res, 200, JSON.stringify({ ok: true, id: t.id, server: t.server }), 'application/json');
+      const raw = u.searchParams.get('u');
+      if (!raw) return send(res, 400, JSON.stringify({ ok: false, error: 'missing u' }), 'application/json');
+
+      // Validate before any network access so invalid input never becomes an upstream 502.
+      let src;
+      try {
+        src = validatePlayerUrl(raw);
+      } catch (e) {
+        return send(res, 400, JSON.stringify({ ok: false, error: String((e && e.message) || e) }), 'application/json');
+      }
+
+      try {
+        const t = await resolveTarget(src);
+        return send(res, 200, JSON.stringify({ ok: true, id: t.id, server: t.server }), 'application/json');
+      } catch (e) {
+        // Keep application errors as JSON; some hosting proxies replace origin 502s with a generic host page.
+        return send(res, 200, JSON.stringify({ ok: false, error: String((e && e.message) || e), retryable: true }), 'application/json');
+      }
     }
 
     if (u.pathname === '/api/qualities') {
