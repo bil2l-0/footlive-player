@@ -331,7 +331,10 @@ footer b{color:#6b7691;font-weight:700}
             tomorrowTab.classList.add('active');
             loadMatches('tomorrow',false);
           }else if(!found && day==='tomorrow'){
-            matchesMeta.textContent='لم يتم العثور على المباراة المطلوبة في جدول اليوم أو الغد.';
+            activeDay='today';
+            tomorrowTab.classList.remove('active');
+            todayTab.classList.add('active');
+            loadMatches('today',false);
           }
         }
       }
