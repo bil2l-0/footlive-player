@@ -458,7 +458,7 @@ footer b{color:#6b7691;font-weight:700}
       qualitySelect.innerHTML='<option value="">Auto</option>';
       targets.forEach(function(target){
         const found=qualities.find(function(item){
-          const match=String(item.label||'').match(/(\\d{3,4})p/i);
+          const match=String(item.label||'').match(/(\d{3,4})p/i);
           return match && Number(match[1])===target.height;
         });
         const option=document.createElement('option');
