@@ -190,6 +190,19 @@ async function findPlayer(page) {
   for(const f of page.frames()) if(isPlayer(f.url(),page.url())) return f.url();
   return null;
 }
+async function scrapeKnownHardPage(browser, hardUrl) {
+  const page = await browser.newPage();
+  await page.setUserAgent(UA);
+  page.setDefaultNavigationTimeout(30000);
+  let detectedHls = null;
+  page.on('request', r => { if (isDirectHls(r.url(), hardUrl)) detectedHls = r.url(); });
+  page.on('response', r => { if (isDirectHls(r.url(), hardUrl)) detectedHls = r.url(); });
+  try {
+    await page.goto(hardUrl, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    for (let i = 0; i < 12 && !detectedHls; i++) await sleep(1000);
+    return detectedHls;
+  } finally { await page.close().catch(() => {}); }
+}
 async function scrapeOne(browser, match) {
   const page=await browser.newPage();
   await page.setUserAgent(UA);
@@ -226,7 +239,25 @@ async function scrapeOne(browser, match) {
   } finally { await page.close().catch(()=>{}); }
 }
 async function main() {
-  const [today, tomorrow] = await Promise.all([getPublicMatches('today'), getPublicMatches('tomorrow')]);
+  // Targeted recovery: re-extract the known Arryadia fixture directly from its
+  // SirTV hard page before relying on the public matches API.
+  const targetMatchUrl = 'https://siiiir.kora-live.app/?m=4922882&p=87350';
+  const targetHardUrl = 'https://n2.sirtv.info/hard/2908c7d4425d87350.html?match=4922882';
+  const savedStreams = loadSavedStreams();
+  const browser = await puppeteer.launch({headless:true,args:['--no-sandbox','--disable-setuid-sandbox','--disable-dev-shm-usage']});
+  try {
+    console.log('Direct Arryadia recovery: fixture 4922882');
+    const direct = await scrapeKnownHardPage(browser, targetHardUrl);
+    if (direct && isDirectHls(direct)) {
+      saveLocalStream(targetMatchUrl, direct);
+      console.log('Direct Arryadia EasyBroadcast HLS saved.');
+    } else {
+      console.log('Direct Arryadia HLS was not detected; keeping existing stream entry.');
+    }
+  } finally { await browser.close(); }
+  let today = [], tomorrow = [];
+  try { today = await getPublicMatches('today'); } catch (e) { console.log('Today matches API unavailable:', e.message); }
+  try { tomorrow = await getPublicMatches('tomorrow'); } catch (e) { console.log('Tomorrow matches API unavailable:', e.message); }
   const savedStreams = loadSavedStreams();
   const matches = [...today, ...tomorrow].filter(match => {
     if (!match.matchUrl || match.status === 'finished') return false;
