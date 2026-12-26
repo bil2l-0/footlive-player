@@ -493,9 +493,16 @@ footer b{color:#6b7691;font-weight:700}
   volumeRange.addEventListener('input',function(){ vid.volume=Number(volumeRange.value); vid.muted=vid.volume===0; });
   vid.addEventListener('volumechange',updateVolume);
   let qualityRequest=0;
+  // The menu always opens: a greyed line explains why only Auto is available.
+  function setQualityNote(text){
+    qualitySelect.innerHTML='<option value="">Auto</option>';
+    const note=document.createElement('option');
+    note.textContent=text; note.disabled=true;
+    qualitySelect.appendChild(note);
+  }
   async function loadQualities(src){
     const requestId=++qualityRequest;
-    qualitySelect.disabled=true;
+    setQualityNote('Checking qualities…');
     try{
       const response=await fetch('/api/qualities?u='+encodeURIComponent(src),{cache:'no-store'});
       const data=await response.json();
@@ -513,12 +520,11 @@ footer b{color:#6b7691;font-weight:700}
         option.textContent=label;
         qualitySelect.appendChild(option);
       });
-      qualitySelect.disabled=false;
+      if(!seen.size) setQualityNote('No other qualities found');
       qualitySelect.value=selectedVariant||'';
     }catch(_){
       if(requestId!==qualityRequest) return;
-      qualitySelect.innerHTML='<option value="">Auto</option>';
-      qualitySelect.disabled=false;
+      setQualityNote('Could not load qualities');
     }
   }
   qualitySelect.addEventListener('change',function(){
