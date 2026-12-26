@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'clean-player/self-hosted/node/scripts/sir-tv-legacy-fallback-bot.cjs'
+      - 'clean-player/self-hosted/node/server.js'
       - '.github/workflows/clean-player-sir-tv-legacy-fallback.yml'
   schedule:
     - cron: '*/5 * * * *'
@@ -29,6 +30,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 24
+
+      - name: Check Clean Player server syntax
+        run: node --check clean-player/self-hosted/node/server.js
 
       - name: Install Puppeteer
         working-directory: clean-player/self-hosted/node
