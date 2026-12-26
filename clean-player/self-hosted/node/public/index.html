@@ -338,7 +338,7 @@ footer b{color:#6b7691;font-weight:700}
   todayTab.addEventListener('click',function(){setDay('today');});
   tomorrowTab.addEventListener('click',function(){setDay('tomorrow');});
   loadMatches('today',false);
-  setInterval(function(){loadMatches(activeDay,true);},60000);
+  setInterval(function(){loadMatches(activeDay,true);},20000);
 
   // Start on the match schedule; load a stream only after a match is selected or a URL is entered.
   urlIn.value='';
