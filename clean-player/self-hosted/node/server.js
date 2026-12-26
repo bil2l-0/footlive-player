@@ -172,6 +172,23 @@ const SIRTV_PAGES = {
 const matchesCache = new Map();
 const streamCache = new Map();
 const MATCH_CACHE_MS = 20 * 1000;
+
+function loadSavedStreams() {
+  try {
+    const file = path.join(__dirname, 'data', 'streams.json');
+    const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+    for (const [matchUrl, item] of Object.entries(saved || {})) {
+      try {
+        const validMatchUrl = sourceMatchUrl(matchUrl, 'https://tvsiiir.co/');
+        const streamUrl = validatePlayerUrl(item && item.streamUrl);
+        if (validMatchUrl && streamUrl) {
+          streamCache.set(validMatchUrl, { at: Number(item.at) || Date.now(), streamUrl });
+        }
+      } catch {}
+    }
+  } catch {}
+}
+
 const streamDiscoveryInFlight = new Set();
 
 function decodeHtml(value) {
@@ -412,6 +429,8 @@ function scheduleStreamDiscovery(matchUrl) {
   streamDiscoveryInFlight.add(matchUrl);
   discoverStream(matchUrl).catch(() => {}).finally(() => streamDiscoveryInFlight.delete(matchUrl));
 }
+
+loadSavedStreams();
 
 const server = http.createServer(async (req, res) => {
   let u;
