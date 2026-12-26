@@ -427,15 +427,45 @@ function isAllowedHardHost(host) {
 }
 function hardUrlsFromHtml(html, base) {
   const values = [];
+  const normalized = String(html || '').replace(/\\\//g, '/');
   const re = /(?:https?:)?\/\/[^"'\s<>\\]+\/hard\/[a-z0-9_-]+\.html(?:\?[^"'\s<>\\]*)?|(?:src|data-src|href)\s*=\s*["']([^"']*\/hard\/[a-z0-9_-]+\.html[^"']*)["']/gi;
   let m;
-  while ((m = re.exec(String(html || '').replace(/\\\//g, '/')))) {
+  while ((m = re.exec(normalized))) {
     try {
       const u = new URL((m[1] || m[0]).replace(/\\\//g, '/'), base);
       if (isAllowedHardHost(u.hostname) && /^\/hard\/[a-z0-9_-]+\.html$/i.test(u.pathname)) values.push(u.href);
     } catch {}
   }
+
+  // SirTV sometimes constructs the /hard/ URL in JavaScript instead of
+  // putting it in an href/src attribute or a literal URL.
+  try {
+    const pageUrl = new URL(base);
+    const matchId = fixtureIdFromUrl(base);
+    const pid = pageUrl.searchParams.get('p') || '';
+    const hostMatch = /PLAYER_HOST\s*=\s*['"]([a-z0-9.-]+)['"]/i.exec(normalized);
+    const prefixMatch = /location\.replace\(\s*['"]https:\/\/['"]\s*\+\s*PLAYER_HOST\s*\+\s*['"]([^'"]*\/hard\/[^'"]*)['"]\s*\+\s*pid\s*\+\s*['"]\.html\?match=['"]/i.exec(normalized);
+    if (matchId && pid && hostMatch && prefixMatch) {
+      const host = hostMatch[1].toLowerCase();
+      const suffix = prefixMatch[1].replace(/^.*\/hard\//i, '');
+      const candidate = new URL('https://' + host + '/hard/' + suffix + pid + '.html?match=' + encodeURIComponent(matchId));
+      if (isAllowedHardHost(candidate.hostname)) values.push(candidate.href);
+    }
+  } catch {}
+
   return [...new Set(values)];
+}
+function dynamicPlayerUrlFromHtml(html, base) {
+  const matchId = fixtureIdFromUrl(base);
+  if (!matchId) return null;
+  const normalized = String(html || '').replace(/\\\//g, '/').replace(/&amp;/gi, '&');
+  const prefix = /(['"])(https:\/\/[^'"]+\/playerv5\.php\?match=)\1\s*\+\s*encodeURIComponent\(m\)\s*\+\s*(['"])&key=([^'"]+)\3/i.exec(normalized);
+  if (!prefix) return null;
+  try {
+    const player = new URL(prefix[2] + encodeURIComponent(matchId) + '&key=' + prefix[4]);
+    if (!isSirTvHost(player.hostname) || !/^\/playerv5\.php$/i.test(player.pathname) || !player.searchParams.get('key')) return null;
+    return player.href;
+  } catch { return null; }
 }
 async function discoverStream(matchUrl) {
   const valid = sourceMatchUrl(matchUrl, 'https://tvsiiir.co/');
@@ -443,12 +473,12 @@ async function discoverStream(matchUrl) {
   const cached = streamCache.get(valid);
   if (cached && Date.now() - cached.at < (cached.streamUrl ? 90000 : 2500)) return cached;
   const pageHtml = await fetchText(valid, 20000);
-  let streamUrl = playerUrlFromHtml(pageHtml, valid);
+  let streamUrl = playerUrlFromHtml(pageHtml, valid) || dynamicPlayerUrlFromHtml(pageHtml, valid);
   if (!streamUrl) {
     for (const hardUrl of hardUrlsFromHtml(pageHtml, valid).slice(0, 3)) {
       try {
         const hardHtml = await fetchText(hardUrl, 15000);
-        streamUrl = playerUrlFromHtml(hardHtml, hardUrl);
+        streamUrl = playerUrlFromHtml(hardHtml, hardUrl) || dynamicPlayerUrlFromHtml(hardHtml, hardUrl);
         if (streamUrl) break;
       } catch {}
     }
