@@ -522,19 +522,61 @@ const server = http.createServer(async (req, res) => {
       if (!raw) return send(res, 400, JSON.stringify({ ok: false, error: 'missing u' }), 'application/json');
       const src = validatePlayerUrl(raw);
       const t = await resolveTarget(src);
-      const candidates = ['_hlv_hd', '_hlv_sd', '_hlv_360p', '_hlv_240p', '_hlv', '_' + t.server + '_hd', '_' + t.server];
-      const labels = { '_hlv_hd': 'HD', '_hlv_sd': 'SD', '_hlv_360p': '360p', '_hlv_240p': '240p', '_hlv': 'Auto' };
+      const streamPath = 'kooora/' + t.id;
+      const discovered = new Map();
+      const addVariant = (variant, height = 0) => {
+        if (!variant || !/^_[a-z0-9]+_(?:kc|sc|loco|mux|nmx|bg|adx|ttd|tvv|hlv)_(?:uhd|hd|md|sd|\d{3,4}p)$/i.test(variant)) return;
+        const suffix = variant.match(/_(uhd|hd|md|sd|\d{3,4}p)$/i)?.[1]?.toLowerCase() || '';
+        const inferred = suffix === 'uhd' ? 2160 : suffix === 'hd' ? 720 : suffix === 'md' ? 480 : suffix === 'sd' ? 360 : Number.parseInt(suffix, 10) || 0;
+        discovered.set(variant, Math.max(height || 0, inferred));
+      };
+
+      // Prefer the provider's master playlist: it advertises the real variants
+      // and their resolutions, instead of assuming a fixed list.
+      try {
+        const master = await fetchPlaylist(src, streamPath, '_hlv');
+        if (master && master.startsWith('#EXTM3U') && master.includes('#EXT-X-STREAM-INF')) {
+          const lines = master.split(/\r?\n/);
+          let pendingHeight = 0;
+          for (const line of lines) {
+            if (line.startsWith('#EXT-X-STREAM-INF')) {
+              const resolution = /RESOLUTION=\d+x(\d+)/i.exec(line);
+              pendingHeight = resolution ? Number(resolution[1]) : 0;
+              continue;
+            }
+            if (!line || line.startsWith('#')) continue;
+            const match = /([a-z0-9]+_(?:kc|sc|loco|mux|nmx|bg|adx|ttd|tvv|hlv)_(?:uhd|hd|md|sd|\d{3,4}p))/i.exec(line);
+            if (match) addVariant('_' + match[1], pendingHeight);
+            pendingHeight = 0;
+          }
+        }
+      } catch (_) {}
+
+      // Keep compatibility with SirTV servers that expose variants directly.
+      for (const variant of [
+        '_hlv_uhd', '_hlv_hd', '_hlv_md', '_hlv_sd',
+        '_hlv_1080p', '_hlv_720p', '_hlv_540p', '_hlv_480p',
+        '_hlv_360p', '_hlv_240p', '_' + t.server + '_uhd',
+        '_' + t.server + '_hd', '_' + t.server + '_md',
+        '_' + t.server + '_sd', '_' + t.server
+      ]) addVariant(variant);
+
       const available = [];
-      for (const variant of candidates) {
+      for (const [variant, height] of discovered) {
         try {
-          const body = await fetchPlaylist(src, 'kooora/' + t.id, variant);
+          const body = await fetchPlaylist(src, streamPath, variant);
           if (body && body.startsWith('#EXTM3U')) {
-            const label = labels[variant] || variant.replace(/^_/, '').toUpperCase();
-            if (!available.some(x => x.value === variant)) available.push({ label, value: variant });
+            const label = height ? height + 'p'
+              : variant.match(/_(uhd|hd|md|sd|\d{3,4}p)$/i)?.[1]?.toUpperCase() || variant;
+            available.push({ label, value: variant, height });
           }
         } catch (_) {}
       }
-      return send(res, 200, JSON.stringify({ ok: true, qualities: available }), 'application/json');
+      available.sort((a, b) => b.height - a.height || b.label.localeCompare(a.label, undefined, { numeric: true }));
+      return send(res, 200, JSON.stringify({
+        ok: true,
+        qualities: available.map(({ label, value }) => ({ label, value }))
+      }), 'application/json');
     }
 
     if (u.pathname === '/api/live.m3u8') {
