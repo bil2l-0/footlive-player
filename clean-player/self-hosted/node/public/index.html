@@ -233,13 +233,10 @@ footer b{color:#6b7691;font-weight:700}
   let matchesRequest=0;
 
   function effectiveMatchStatus(match){
-    const kickoff=Date.parse(match && match.startsAt || '');
     if(match && match.status==='finished') return 'finished';
-    if(Number.isFinite(kickoff)){
-      const elapsed=Date.now()-kickoff;
-      if(elapsed<0) return 'scheduled';
-      if(elapsed<=4*60*60*1000) return 'live';
-    }
+    // A real saved SirTV player URL immediately marks the fixture LIVE,
+    // even when its scheduled kickoff is still in the future.
+    if(match && match.streamUrl) return 'live';
     return match && match.status==='live' ? 'live' : 'scheduled';
   }
   function statusLabel(status){
