@@ -171,6 +171,9 @@ const SIRTV_PAGES = {
 };
 const matchesCache = new Map();
 const streamCache = new Map();
+const qualitiesCache = new Map();
+const qualitiesInFlight = new Map();
+const QUALITIES_CACHE_MS = 10 * 60 * 1000;
 const MATCH_CACHE_MS = 20 * 1000;
 
 function loadSavedStreams() {
@@ -521,64 +524,77 @@ const server = http.createServer(async (req, res) => {
       const raw = u.searchParams.get('u');
       if (!raw) return send(res, 400, JSON.stringify({ ok: false, error: 'missing u' }), 'application/json');
       const src = validatePlayerUrl(raw);
-      const t = await resolveTarget(src);
-      const streamPath = 'kooora/' + t.id;
-      const discovered = new Map();
-      const addVariant = (variant, height = 0) => {
-        // Accept both edge variants (_hlv_hd) and server-prefixed variants
-        // (_tw_hd / _tw_hlv_hd). The previous allow-list rejected server "tw".
-        if (!variant || !/^_[a-z0-9]+(?:_[a-z0-9]+)*_(?:uhd|hd|md|sd|\d{3,4}p)$/i.test(variant)) return;
-        const suffix = variant.match(/_(uhd|hd|md|sd|\d{3,4}p)$/i)?.[1]?.toLowerCase() || '';
-        const inferred = suffix === 'uhd' ? 2160 : suffix === 'hd' ? 720 : suffix === 'md' ? 480 : suffix === 'sd' ? 360 : Number.parseInt(suffix, 10) || 0;
-        discovered.set(variant, Math.max(height || 0, inferred));
-      };
+      const cacheKey = src;
+      const cached = qualitiesCache.get(cacheKey);
+      if (cached && Date.now() - cached.at < QUALITIES_CACHE_MS) {
+        return send(res, 200, JSON.stringify({ ok: true, qualities: cached.qualities, cached: true }), 'application/json');
+      }
 
-      // Try the server's own master playlist first (for this match server=tw),
-      // then the generic HLV master used by older SirTV pages.
-      for (const masterVariant of ['_' + t.server, '_hlv']) {
-        try {
-          const master = await fetchPlaylist(src, streamPath, masterVariant);
-          if (master && master.startsWith('#EXTM3U') && master.includes('#EXT-X-STREAM-INF')) {
-            const lines = master.split(/\r?\n/);
+      let pending = qualitiesInFlight.get(cacheKey);
+      if (!pending) {
+        pending = (async () => {
+          const t = await resolveTarget(src);
+          const streamPath = 'kooora/' + t.id;
+          const discovered = new Map();
+          const addVariant = (variant, height = 0) => {
+            if (!variant || !/^_[a-z0-9]+(?:_[a-z0-9]+)*_(?:uhd|hd|md|sd|\\d{3,4}p)$/i.test(variant)) return;
+            const suffix = variant.match(/_(uhd|hd|md|sd|\\d{3,4}p)$/i)?.[1]?.toLowerCase() || '';
+            const inferred = suffix === 'uhd' ? 2160 : suffix === 'hd' ? 720 : suffix === 'md' ? 480 : suffix === 'sd' ? 360 : Number.parseInt(suffix, 10) || 0;
+            discovered.set(variant, Math.max(height || 0, inferred));
+          };
+
+          // Fetch both possible master playlists at the same time.
+          const masters = await Promise.all(['_' + t.server, '_hlv'].map(async variant => {
+            try { return await fetchPlaylist(src, streamPath, variant); } catch (_) { return ''; }
+          }));
+          for (const master of masters) {
+            if (!master || !master.startsWith('#EXTM3U') || !master.includes('#EXT-X-STREAM-INF')) continue;
+            const lines = master.split(/\\r?\\n/);
             let pendingHeight = 0;
             for (const line of lines) {
               if (line.startsWith('#EXT-X-STREAM-INF')) {
-                const resolution = /RESOLUTION=\d+x(\d+)/i.exec(line);
+                const resolution = /RESOLUTION=\\d+x(\\d+)/i.exec(line);
                 pendingHeight = resolution ? Number(resolution[1]) : 0;
                 continue;
               }
               if (!line || line.startsWith('#')) continue;
-              const match = /([a-z0-9]+(?:_[a-z0-9]+)*_(?:uhd|hd|md|sd|\d{3,4}p))/i.exec(line);
+              const match = /([a-z0-9]+(?:_[a-z0-9]+)*_(?:uhd|hd|md|sd|\\d{3,4}p))/i.exec(line);
               if (match) addVariant('_' + match[1], pendingHeight);
               pendingHeight = 0;
             }
           }
-        } catch (_) {}
-      }
 
-      // Probe the known quality suffixes on both generic and match-specific servers.
-      const suffixes = ['uhd', '1080p', '720p', 'hd', '540p', '480p', 'md', '360p', 'sd', '240p'];
-      for (const prefix of ['_hlv', '_' + t.server]) {
-        for (const suffix of suffixes) addVariant(prefix + '_' + suffix);
-      }
-      addVariant('_' + t.server);
-
-      const available = [];
-      for (const [variant, height] of discovered) {
-        try {
-          const body = await fetchPlaylist(src, streamPath, variant);
-          if (body && body.startsWith('#EXTM3U')) {
-            const label = height ? height + 'p'
-              : variant.match(/_(uhd|hd|md|sd|\d{3,4}p)$/i)?.[1]?.toUpperCase() || variant;
-            available.push({ label, value: variant, height });
+          // Probe all known variants concurrently instead of serially.
+          const suffixes = ['uhd', '1080p', '720p', 'hd', '540p', '480p', 'md', '420p', '360p', 'sd', '240p'];
+          for (const prefix of ['_hlv', '_' + t.server]) {
+            for (const suffix of suffixes) addVariant(prefix + '_' + suffix);
           }
-        } catch (_) {}
+          addVariant('_' + t.server);
+
+          const checks = await Promise.all([...discovered.entries()].map(async ([variant, height]) => {
+            try {
+              const body = await fetchPlaylist(src, streamPath, variant);
+              if (!body || !body.startsWith('#EXTM3U')) return null;
+              const label = height ? height + 'p'
+                : variant.match(/_(uhd|hd|md|sd|\\d{3,4}p)$/i)?.[1]?.toUpperCase() || variant;
+              return { label, value: variant, height };
+            } catch (_) { return null; }
+          }));
+          const available = checks.filter(Boolean);
+          available.sort((a, b) => b.height - a.height || b.label.localeCompare(a.label, undefined, { numeric: true }));
+          const qualities = available.map(({ label, value }) => ({ label, value }));
+          qualitiesCache.set(cacheKey, { at: Date.now(), qualities });
+          return qualities;
+        })();
+        qualitiesInFlight.set(cacheKey, pending);
       }
-      available.sort((a, b) => b.height - a.height || b.label.localeCompare(a.label, undefined, { numeric: true }));
-      return send(res, 200, JSON.stringify({
-        ok: true,
-        qualities: available.map(({ label, value }) => ({ label, value }))
-      }), 'application/json');
+
+      try {
+        const qualities = await pending;
+        return send(res, 200, JSON.stringify({ ok: true, qualities, cached: false }), 'application/json');
+      } finally {
+        if (qualitiesInFlight.get(cacheKey) === pending) qualitiesInFlight.delete(cacheKey);
+      }
     }
 
     if (u.pathname === '/api/live.m3u8') {
