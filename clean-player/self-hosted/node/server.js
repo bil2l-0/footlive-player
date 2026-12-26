@@ -170,6 +170,7 @@ const SIRTV_PAGES = {
   tomorrow: ['https://tvsiiir.co/tomorrow-matches/', 'https://tvsiir.co/tomorrow-matches/'],
 };
 const matchesCache = new Map();
+const matchesInFlight = new Map();
 const streamCache = new Map();
 const qualitiesCache = new Map();
 const qualitiesInFlight = new Map();
@@ -360,26 +361,14 @@ async function fetchText(url, timeout = 18000) {
   if (!response.ok) throw new Error('HTTP ' + response.status + ' from ' + new URL(url).hostname);
   return response.text();
 }
-async function getMatches(day) {
-  if (!SIRTV_PAGES[day]) throw new Error('day must be today or tomorrow');
-  const cached = matchesCache.get(day);
-  if (cached && Date.now() - cached.at < MATCH_CACHE_MS) {
-    for (const match of cached.matches) {
-      const known = findCachedStream(match.matchUrl);
-      if (known && known.streamUrl && match.status !== 'finished') {
-        match.streamUrl = known.streamUrl;
-        match.status = 'live';
-      }
-    }
-    return cached;
-  }
-  let lastError;
-  for (const pageUrl of SIRTV_PAGES[day]) {
-    try {
-      const html = await fetchText(pageUrl);
+async function refreshMatches(day) {
+  if (matchesInFlight.has(day)) return matchesInFlight.get(day);
+  const pending = (async () => {
+    const attempts = SIRTV_PAGES[day].map(async (pageUrl) => {
+      const html = await fetchText(pageUrl, 9000);
       const cards = divCards(html).map(card => parseMatchCard(card, pageUrl)).filter(Boolean);
-      if (!cards.length && /AY_Match/i.test(html)) throw new Error('SirTV match cards could not be parsed');
-      cards.sort((a,b) => new Date(a.startsAt) - new Date(b.startsAt));
+      if (!cards.length) throw new Error('No match cards parsed from ' + new URL(pageUrl).hostname);
+      cards.sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt));
       for (const match of cards) {
         const known = findCachedStream(match.matchUrl);
         if (known && known.streamUrl && match.status !== 'finished') {
@@ -387,13 +376,35 @@ async function getMatches(day) {
           match.status = 'live';
         }
       }
-      const result = { at: Date.now(), day, matches: cards };
-      matchesCache.set(day, result);
-      return result;
-    } catch (e) { lastError = e; }
+      return cards;
+    });
+    // Query both SirTV mirrors at once and use the first one returning usable fixtures.
+    const cards = await Promise.any(attempts);
+    const result = { at: Date.now(), day, matches: cards };
+    matchesCache.set(day, result);
+    return result;
+  })();
+  matchesInFlight.set(day, pending);
+  try { return await pending; }
+  finally { if (matchesInFlight.get(day) === pending) matchesInFlight.delete(day); }
+}
+async function getMatches(day) {
+  if (!SIRTV_PAGES[day]) throw new Error('day must be today or tomorrow');
+  const cached = matchesCache.get(day);
+  if (cached) {
+    for (const match of cached.matches) {
+      const known = findCachedStream(match.matchUrl);
+      if (known && known.streamUrl && match.status !== 'finished') {
+        match.streamUrl = known.streamUrl;
+        match.status = 'live';
+      }
+    }
+    if (Date.now() - cached.at < MATCH_CACHE_MS) return cached;
+    // Stale-while-revalidate: return the last schedule immediately and refresh quietly.
+    refreshMatches(day).catch(() => {});
+    return cached;
   }
-  if (cached) return cached;
-  throw lastError || new Error('SirTV source unavailable');
+  return refreshMatches(day);
 }
 function playerUrlFromHtml(html, base) {
   const normalized = String(html || '').replace(/\\\//g, '/').replace(/&amp;/gi, '&').replace(/\\u0026/g, '&');
@@ -680,4 +691,11 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, '0.0.0.0', () => console.log('clean-player listening on ' + PORT));
+server.listen(PORT, '0.0.0.0', () => {
+  console.log('clean-player listening on ' + PORT);
+  // Warm both schedules in the background so the first visitor gets cached fixtures.
+  setTimeout(() => {
+    refreshMatches('today').catch((e) => console.warn('today schedule warm-up failed:', e.message));
+    refreshMatches('tomorrow').catch((e) => console.warn('tomorrow schedule warm-up failed:', e.message));
+  }, 0);
+});
