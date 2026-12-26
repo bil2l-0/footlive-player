@@ -1,0 +1,43 @@
+name: Clean Player SirTV Stream Bot
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'clean-player/self-hosted/node/server.js'
+      - 'clean-player/self-hosted/node/scripts/sir-tv-stream-bot.cjs'
+      - '.github/workflows/clean-player-sir-tv-bot.yml'
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: clean-player-sir-tv-stream-bot
+  cancel-in-progress: false
+
+jobs:
+  discover-and-save-streams:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install Puppeteer
+        working-directory: clean-player/self-hosted/node
+        run: npm install --no-save puppeteer@26
+
+      - name: Install Chrome
+        working-directory: clean-player/self-hosted/node
+        run: npx puppeteer browsers install chrome
+
+      - name: Discover SirTV player URLs and save them to the schedule
+        env:
+          CLEAN_PLAYER_URL: https://clean-player.enzonic.dev
+          CLEAN_PLAYER_BOT_TOKEN: ${{ secrets.CLEAN_PLAYER_BOT_TOKEN }}
+        run: node clean-player/self-hosted/node/scripts/sir-tv-stream-bot.cjs
