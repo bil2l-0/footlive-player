@@ -527,8 +527,8 @@ const server = http.createServer(async (req, res) => {
       const addVariant = (variant, height = 0) => {
         // Accept both edge variants (_hlv_hd) and server-prefixed variants
         // (_tw_hd / _tw_hlv_hd). The previous allow-list rejected server "tw".
-        if (!variant || !/^_[a-z0-9]+(?:_[a-z0-9]+)*_(?:uhd|hd|md|sd|\\d{3,4}p)$/i.test(variant)) return;
-        const suffix = variant.match(/_(uhd|hd|md|sd|\\d{3,4}p)$/i)?.[1]?.toLowerCase() || '';
+        if (!variant || !/^_[a-z0-9]+(?:_[a-z0-9]+)*_(?:uhd|hd|md|sd|\d{3,4}p)$/i.test(variant)) return;
+        const suffix = variant.match(/_(uhd|hd|md|sd|\d{3,4}p)$/i)?.[1]?.toLowerCase() || '';
         const inferred = suffix === 'uhd' ? 2160 : suffix === 'hd' ? 720 : suffix === 'md' ? 480 : suffix === 'sd' ? 360 : Number.parseInt(suffix, 10) || 0;
         discovered.set(variant, Math.max(height || 0, inferred));
       };
@@ -539,16 +539,16 @@ const server = http.createServer(async (req, res) => {
         try {
           const master = await fetchPlaylist(src, streamPath, masterVariant);
           if (master && master.startsWith('#EXTM3U') && master.includes('#EXT-X-STREAM-INF')) {
-            const lines = master.split(/\\r?\\n/);
+            const lines = master.split(/\r?\n/);
             let pendingHeight = 0;
             for (const line of lines) {
               if (line.startsWith('#EXT-X-STREAM-INF')) {
-                const resolution = /RESOLUTION=\\d+x(\\d+)/i.exec(line);
+                const resolution = /RESOLUTION=\d+x(\d+)/i.exec(line);
                 pendingHeight = resolution ? Number(resolution[1]) : 0;
                 continue;
               }
               if (!line || line.startsWith('#')) continue;
-              const match = /([a-z0-9]+(?:_[a-z0-9]+)*_(?:uhd|hd|md|sd|\\d{3,4}p))/i.exec(line);
+              const match = /([a-z0-9]+(?:_[a-z0-9]+)*_(?:uhd|hd|md|sd|\d{3,4}p))/i.exec(line);
               if (match) addVariant('_' + match[1], pendingHeight);
               pendingHeight = 0;
             }
@@ -605,7 +605,7 @@ const server = http.createServer(async (req, res) => {
         let idx = 0;
         body = body.split('\n').map((line) => {
           if (!line || line.startsWith('#')) return line;
-          const vm = /([A-Za-z0-9]+(?:_[A-Za-z0-9]+)*_(?:uhd|hd|md|sd|\\d{3,4}p))/.exec(line);
+          const vm = /([A-Za-z0-9]+(?:_[A-Za-z0-9]+)*_(?:uhd|hd|md|sd|\d{3,4}p))/.exec(line);
           const v = vm ? '_' + vm[1] : usedVariant;
           idx++;
           return `/api/live.m3u8?u=${encodeURIComponent(src)}&v=${encodeURIComponent(v)}&n=${idx}`;
