@@ -386,6 +386,24 @@ async function discoverStream(matchUrl) {
       } catch {}
     }
   }
+
+  // SirTV hard pages can build the player iframe URL dynamically in inline JS:
+  // window.__playerSrc = PLAYER_BASE + encodeURIComponent(matchId) + PLAYER_KEY.
+  // The browser evidence confirms this stable template even when server-side HTML
+  // scraping cannot see the populated iframe src.
+  if (!streamUrl) {
+    const source = new URL(valid);
+    const matchId = source.searchParams.get('match')
+      || source.searchParams.get('m')
+      || source.searchParams.get('fixture');
+    if (/^\\d+$/.test(matchId || '')) {
+      const candidate = new URL('https://912acsss8af382.siiir.online/playerv5.php');
+      candidate.searchParams.set('match', matchId);
+      candidate.searchParams.set('key', '298a5fb08863d3e7ec37e2ded1df0ee3');
+      streamUrl = validatePlayerUrl(candidate.href);
+    }
+  }
+
   const result = { at: Date.now(), streamUrl };
   streamCache.set(valid, result);
   return result;
