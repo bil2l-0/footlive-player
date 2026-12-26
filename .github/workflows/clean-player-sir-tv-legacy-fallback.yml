@@ -14,7 +14,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: clean-player-sir-tv-stream-bot
+  group: clean-player-sir-tv-legacy-fallback
   cancel-in-progress: false
 
 jobs:
@@ -41,7 +41,6 @@ jobs:
       - name: Run legacy SirTV fallback only for missing links
         env:
           CLEAN_PLAYER_URL: https://clean-player.enzonic.dev
-          CLEAN_PLAYER_BOT_TOKEN: \${{ secrets.CLEAN_PLAYER_BOT_TOKEN }}
         run: node clean-player/self-hosted/node/scripts/sir-tv-legacy-fallback-bot.cjs
 
       - name: Persist discovered links
