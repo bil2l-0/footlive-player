@@ -243,7 +243,6 @@ async function main() {
   // SirTV hard page before relying on the public matches API.
   const targetMatchUrl = 'https://siiiir.kora-live.app/?m=4922882&p=87350';
   const targetHardUrl = 'https://n2.sirtv.info/hard/2908c7d4425d87350.html?match=4922882';
-  const savedStreams = loadSavedStreams();
   const browser = await puppeteer.launch({headless:true,args:['--no-sandbox','--disable-setuid-sandbox','--disable-dev-shm-usage']});
   try {
     console.log('Direct Arryadia recovery: fixture 4922882');
