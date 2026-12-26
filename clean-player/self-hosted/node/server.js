@@ -148,7 +148,20 @@ function send(res, code, body, type, extra) {
   res.end(body);
 }
 
+function botAuthorized(req) {
+  const expected = process.env.CLEAN_PLAYER_BOT_TOKEN || '';
+  const supplied = String(req.headers.authorization || '').replace(/^Bearer\\s+/i, '');
+  return Boolean(expected && supplied && supplied === expected);
+}
 
+async function readJsonBody(req, maxBytes = 16384) {
+  let body = '';
+  for await (const chunk of req) {
+    body += chunk;
+    if (Buffer.byteLength(body) > maxBytes) throw new Error('request body too large');
+  }
+  return JSON.parse(body || '{}');
+}
 
 // ---------------------------------------------------------------------------
 // SirTV fixtures: scrape only the match cards; never expose competition data.
@@ -288,11 +301,13 @@ function parseMatchCard(card, base) {
     : /\b(finished|ended|ft)\b/i.test(classes) ? 'finished'
     : /\b(live|playing|started)\b/i.test(classes) ? 'live' : 'scheduled';
   const href = matchLink(card, base);
+  const streamUrl = playerUrlFromHtml(card, base);
   if (!home.name || !away.name || !startsAt) return null;
   return {
     id, home: home.name, away: away.name,
     homeLogo: home.logo, awayLogo: away.logo,
-    startsAt, status, matchUrl: href, streamUrl: playerUrlFromHtml(card, base)
+    startsAt, status: streamUrl && status !== 'finished' ? 'live' : status,
+    matchUrl: href, streamUrl
   };
 }
 async function fetchText(url, timeout = 18000) {
@@ -309,10 +324,10 @@ async function getMatches(day) {
   const cached = matchesCache.get(day);
   if (cached && Date.now() - cached.at < MATCH_CACHE_MS) {
     for (const match of cached.matches) {
-      if (!match.streamUrl && match.matchUrl) {
-        const known = streamCache.get(match.matchUrl);
-        if (known && known.streamUrl) match.streamUrl = known.streamUrl;
-        else scheduleStreamDiscovery(match.matchUrl);
+      const known = match.matchUrl ? streamCache.get(match.matchUrl) : null;
+      if (known && known.streamUrl && match.status !== 'finished') {
+        match.streamUrl = known.streamUrl;
+        match.status = 'live';
       }
     }
     return cached;
@@ -325,10 +340,10 @@ async function getMatches(day) {
       if (!cards.length && /AY_Match/i.test(html)) throw new Error('SirTV match cards could not be parsed');
       cards.sort((a,b) => new Date(a.startsAt) - new Date(b.startsAt));
       for (const match of cards) {
-        if (!match.streamUrl && match.matchUrl) {
-          const known = streamCache.get(match.matchUrl);
-          if (known && known.streamUrl) match.streamUrl = known.streamUrl;
-          else scheduleStreamDiscovery(match.matchUrl);
+        const known = match.matchUrl ? streamCache.get(match.matchUrl) : null;
+        if (known && known.streamUrl && match.status !== 'finished') {
+          match.streamUrl = known.streamUrl;
+          match.status = 'live';
         }
       }
       const result = { at: Date.now(), day, matches: cards };
@@ -387,22 +402,6 @@ async function discoverStream(matchUrl) {
     }
   }
 
-  // SirTV hard pages can build the player iframe URL dynamically in inline JS:
-  // window.__playerSrc = PLAYER_BASE + encodeURIComponent(matchId) + PLAYER_KEY.
-  // The browser evidence confirms this stable template even when server-side HTML
-  // scraping cannot see the populated iframe src.
-  if (!streamUrl) {
-    const source = new URL(valid);
-    const matchId = source.searchParams.get('match')
-      || source.searchParams.get('m')
-      || source.searchParams.get('fixture');
-    if (/^\\d+$/.test(matchId || '')) {
-      const candidate = new URL('https://912acsss8af382.siiir.online/playerv5.php');
-      candidate.searchParams.set('match', matchId);
-      candidate.searchParams.set('key', '298a5fb08863d3e7ec37e2ded1df0ee3');
-      streamUrl = validatePlayerUrl(candidate.href);
-    }
-  }
 
   const result = { at: Date.now(), streamUrl };
   streamCache.set(valid, result);
@@ -433,6 +432,56 @@ const server = http.createServer(async (req, res) => {
         updatedAt: new Date(result.at).toISOString(),
         matches: result.matches
       }), 'application/json; charset=utf-8', { 'Cache-Control': 'no-store, no-cache, must-revalidate' });
+    }
+
+    if (u.pathname === '/api/bot/stream-candidates' && req.method === 'GET') {
+      if (!botAuthorized(req)) return send(res, 401, JSON.stringify({ ok: false, error: 'unauthorized' }), 'application/json');
+      const [today, tomorrow] = await Promise.all([getMatches('today'), getMatches('tomorrow')]);
+      const matches = [...today.matches, ...tomorrow.matches]
+        .filter(match => match.matchUrl && !match.streamUrl && match.status !== 'finished')
+        .map(match => ({
+          id: match.id, home: match.home, away: match.away,
+          homeLogo: match.homeLogo, awayLogo: match.awayLogo,
+          startsAt: match.startsAt, matchUrl: match.matchUrl
+        }));
+      return send(res, 200, JSON.stringify({ ok: true, count: matches.length, matches }), 'application/json; charset=utf-8');
+    }
+
+    if (u.pathname === '/api/bot/save-stream' && req.method === 'POST') {
+      if (!botAuthorized(req)) return send(res, 401, JSON.stringify({ ok: false, error: 'unauthorized' }), 'application/json');
+      const body = await readJsonBody(req);
+      const matchUrl = sourceMatchUrl(body.matchUrl, 'https://tvsiiir.co/');
+      if (!matchUrl) return send(res, 422, JSON.stringify({ ok: false, error: 'invalid SirTV match URL' }), 'application/json');
+      const streamUrl = validatePlayerUrl(body.streamUrl);
+      const player = new URL(streamUrl);
+      const playerMatch = player.searchParams.get('match') || player.searchParams.get('m') || '';
+      if (!/^\\d+$/.test(playerMatch) || !player.searchParams.get('key')) {
+        return send(res, 422, JSON.stringify({ ok: false, error: 'player URL is missing match/key' }), 'application/json');
+      }
+      const matchQuery = new URL(matchUrl).searchParams;
+      const sourceMatch = matchQuery.get('match') || matchQuery.get('m') || matchQuery.get('fixture') || '';
+      if (sourceMatch && /^\\d+$/.test(sourceMatch) && sourceMatch !== playerMatch) {
+        return send(res, 422, JSON.stringify({ ok: false, error: 'player match ID does not match fixture URL' }), 'application/json');
+      }
+
+      let found = false;
+      for (const cached of matchesCache.values()) {
+        for (const match of cached.matches) {
+          if (match.matchUrl === matchUrl) {
+            if (match.status === 'finished') {
+              return send(res, 409, JSON.stringify({ ok: false, error: 'match is finished' }), 'application/json');
+            }
+            match.streamUrl = streamUrl;
+            match.status = 'live';
+            found = true;
+          }
+        }
+      }
+      if (!found) {
+        return send(res, 404, JSON.stringify({ ok: false, error: 'fixture not found in current schedule cache' }), 'application/json');
+      }
+      streamCache.set(matchUrl, { at: Date.now(), streamUrl });
+      return send(res, 200, JSON.stringify({ ok: true, saved: true, status: 'live', streamUrl }), 'application/json');
     }
 
     if (u.pathname === '/api/stream') {
